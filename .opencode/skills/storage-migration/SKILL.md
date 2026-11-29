@@ -192,7 +192,7 @@ export async function onRequestPost(context) {
 ### Rollback / opt-out
 
 Users can return to local-only mode at any time:
-1. Export all entries as JSON from the Memories view.
+1. Export all entries as JSON with "Download a backup".
 2. Delete account (soft-delete all D1 rows, delete R2 objects, invalidate session).
 3. `localStorage` data is unaffected — app continues to work offline.
 

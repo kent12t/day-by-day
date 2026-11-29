@@ -22,7 +22,7 @@ day-by-day uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`):
 | Change type | Version bump |
 |-------------|-------------|
 | Breaking change to entry data shape or localStorage schema | MAJOR |
-| New user-visible feature (new capture mode, atlas behavior, auth) | MINOR |
+| New user-visible feature (new capture mode, archive behavior, auth) | MINOR |
 | Bug fix, style tweak, copy change, accessibility improvement | PATCH |
 
 Current version is in `package.json` → `"version"`.

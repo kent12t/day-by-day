@@ -3,10 +3,11 @@ const PROMPT_ROTATION_KEY = "dayByDay.promptRotation.v1";
 const SYNC_META_KEY = "dayByDay.sync.meta.v1";
 const SYNC_DELETES_KEY = "dayByDay.sync.deletes.v1";
 const API_BASE = "/api";
-const MILESTONES = new Set([7, 30, 100, 180, 365]);
 
-const WORLD_WIDTH = 1600;
-const WORLD_HEIGHT = 900;
+// Daily questions come from these depths; "ethereal" stays in the dataset for old entries.
+const DAILY_DEPTHS = new Set(["gentle", "deeper", "bold"]);
+const RECENT_PROMPT_WINDOW = 90;
+const PHOTO_MAX_EDGE = 1600;
 
 const TOPIC_LABELS = {
   self: "Self",
@@ -22,95 +23,41 @@ const TOPIC_LABELS = {
   wildcard: "Wildcard",
 };
 
-const TOPIC_COLORS = {
-  self: "#ffd58a",
-  relationships: "#f6a7bd",
-  work: "#9bbcff",
-  body: "#8dd8c5",
-  gratitude: "#d8a5f0",
-  dreams: "#8fd8ff",
-  creativity: "#ffb347",
-  nature: "#90be6d",
-  spirit: "#9a8c98",
-  legacy: "#e29578",
-  wildcard: "#ffe58f",
-};
-
-const TOPIC_CENTERS = {
-  self: [0.22, 0.42],
-  relationships: [0.73, 0.37],
-  work: [0.62, 0.22],
-  body: [0.37, 0.61],
-  gratitude: [0.49, 0.43],
-  dreams: [0.79, 0.68],
-  creativity: [0.15, 0.75],
-  nature: [0.55, 0.85],
-  spirit: [0.10, 0.20],
-  legacy: [0.85, 0.15],
-};
-
 const DEPTHS = ["gentle", "deeper", "bold", "ethereal"];
 
 const state = {
   prompts: [],
   entries: loadEntries(),
-  selectedTopic: "self",
-  selectedDepth: "gentle",
   selectedPrompt: null,
-  selectedMode: "offline",
   photoDataUrl: "",
   promptRotation: loadPromptRotation(),
-  activeView: "atlas",
-  atlas: {
-    zoom: 1,
-    minZoom: 0.7,
-    maxZoom: 2.7,
-    viewportWidth: 1000,
-    viewportHeight: 620,
-    x: 0,
-    y: 0,
-    dragging: false,
-    pointerId: null,
-    lastX: 0,
-    lastY: 0,
-    dragDistance: 0,
-    clickBlocked: false,
-  },
-  latestNode: null,
-  activeMemoryId: "",
+  editingToday: false,
   pendingDeleteId: "",
   pendingDeletes: loadPendingDeletes(),
   sync: loadSyncMeta(),
 };
 
-const viewSections = [...document.querySelectorAll(".view")];
-const navButtons = [...document.querySelectorAll("[data-go]")];
-const reflectView = document.querySelector('.view[data-view="reflect"]');
-
-const promptFlipCard = document.querySelector("#promptFlipCard");
-const revealPromptBtn = document.querySelector("#revealPromptBtn");
-const customizeToggleBtn = document.querySelector("#customizeToggleBtn");
-const customizePanel = document.querySelector("#customizePanel");
-const customizeTitle = document.querySelector("#customizeTitle");
-const customizeSubtitle = document.querySelector("#customizeSubtitle");
-const reflectionSettings = document.querySelector("#reflectionSettings");
-const topicList = document.querySelector("#topicList");
-const depthList = document.querySelector("#depthList");
-const promptKicker = document.querySelector("#promptKicker");
+const todayPage = document.querySelector("#todayPage");
+const dateNumber = document.querySelector("#dateNumber");
+const dateWeekday = document.querySelector("#dateWeekday");
+const dateMonth = document.querySelector("#dateMonth");
+const streakText = document.querySelector("#streakText");
 const promptText = document.querySelector("#promptText");
 const followUpText = document.querySelector("#followUpText");
-const usePromptBtn = document.querySelector("#usePromptBtn");
-const customizeFromBackBtn = document.querySelector("#customizeFromBackBtn");
 const newPromptBtn = document.querySelector("#newPromptBtn");
-const modeList = document.querySelector("#modeList");
+const composeArea = document.querySelector("#composeArea");
 const journalText = document.querySelector("#journalText");
-const photoInputWrap = document.querySelector("#photoInputWrap");
 const photoInput = document.querySelector("#photoInput");
+const photoLabelText = document.querySelector("#photoLabelText");
+const photoFigure = document.querySelector("#photoFigure");
 const photoPreview = document.querySelector("#photoPreview");
+const removePhotoBtn = document.querySelector("#removePhotoBtn");
 const saveEntryBtn = document.querySelector("#saveEntryBtn");
+const keptArea = document.querySelector("#keptArea");
+const keptBody = document.querySelector("#keptBody");
+const editTodayBtn = document.querySelector("#editTodayBtn");
 
-const skyMeta = document.querySelector("#skyMeta");
-const historyList = document.querySelector("#historyList");
+const archiveList = document.querySelector("#archiveList");
 const exportDataBtn = document.querySelector("#exportDataBtn");
 const importDataBtn = document.querySelector("#importDataBtn");
 const importDataInput = document.querySelector("#importDataInput");
@@ -120,88 +67,34 @@ const signOutSyncBtn = document.querySelector("#signOutSyncBtn");
 const syncNowBtn = document.querySelector("#syncNowBtn");
 const syncStatus = document.querySelector("#syncStatus");
 const toast = document.querySelector("#toast");
-const atlasPopup = document.querySelector("#atlasPopup");
-const confirmOverlay = document.querySelector("#confirmOverlay");
+const confirmDialog = document.querySelector("#confirmDialog");
 const confirmText = document.querySelector("#confirmText");
 const cancelDeleteBtn = document.querySelector("#cancelDeleteBtn");
 const confirmDeleteBtn = document.querySelector("#confirmDeleteBtn");
 
-const skyAtlas = document.querySelector("#skyAtlas");
-const worldLayer = document.querySelector("#worldLayer");
-const atmosphereLayer = document.querySelector("#atmosphereLayer");
-const nebulaLayer = document.querySelector("#nebulaLayer");
-const linkLayer = document.querySelector("#linkLayer");
-const nodeLayer = document.querySelector("#nodeLayer");
-const eventLayer = document.querySelector("#eventLayer");
-
-const zoomInBtn = document.querySelector("#zoomInBtn");
-const zoomOutBtn = document.querySelector("#zoomOutBtn");
-const recenterBtn = document.querySelector("#recenterBtn");
-const focusLatestBtn = document.querySelector("#focusLatestBtn");
-
 init();
 
 async function init() {
+  renderDate();
+  bindEvents();
+  renderAll();
+
   try {
     const res = await fetch("./prompts.v1.core.json");
     if (!res.ok) throw new Error(`Fetch failed with status ${res.status}`);
     state.prompts = await res.json();
   } catch (err) {
     console.error("Failed to load prompts:", err);
-    state.prompts = []; // Fallback to empty if file is missing or invalid
+    state.prompts = [];
   }
-  updateViewportSize(true);
-  applyAtlasTransform();
-
-  renderTopics();
-  renderDepths();
   pickPrompt();
-  renderSkyAtlas();
-  renderHistory();
+
   await refreshAuthSession();
   renderSyncStatus();
-  bindEvents();
   handleAuthNotice();
 }
 
 function bindEvents() {
-  navButtons.forEach((button) => {
-    button.addEventListener("click", () => setActiveView(button.dataset.go));
-  });
-
-  revealPromptBtn.addEventListener("click", () => {
-    promptFlipCard.classList.add("revealed");
-    if (!state.selectedPrompt) pickPrompt();
-  });
-
-  customizeToggleBtn.addEventListener("click", () => {
-    toggleCustomizePanel("custom");
-  });
-
-  usePromptBtn.addEventListener("click", () => {
-    showCustomizePanel("quick");
-  });
-
-  customizeFromBackBtn.addEventListener("click", () => {
-    showCustomizePanel("custom");
-  });
-
-  topicList.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-topic]");
-    if (!button) return;
-    state.selectedTopic = button.dataset.topic;
-    renderTopics();
-    pickPrompt();
-  });
-
-  depthList.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-depth]");
-    if (!button) return;
-    state.selectedDepth = button.dataset.depth;
-    renderDepths();
-    pickPrompt();
-  });
-
   newPromptBtn.addEventListener("click", () => {
     state.promptRotation += 1;
     try {
@@ -210,59 +103,74 @@ function bindEvents() {
       console.error("Failed to persist prompt rotation:", err);
     }
     pickPrompt();
-    resetPromptDecisionFlow();
   });
 
-  modeList.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-mode]");
-    if (!button) return;
-    state.selectedMode = button.dataset.mode;
-    modeList.querySelectorAll("button").forEach((node) => node.classList.toggle("active", node === button));
-    syncCaptureMode();
+  journalText.addEventListener("input", () => {
+    syncSaveLabel();
+    growAnswerInput();
   });
 
   photoInput.addEventListener("change", async () => {
     const file = photoInput.files?.[0];
-    if (!file) {
-      state.photoDataUrl = "";
-      photoPreview.classList.add("hidden");
+    if (!file) return;
+    try {
+      state.photoDataUrl = await shrinkImage(file);
+    } catch (err) {
+      console.error("Could not read photo:", err);
+      showToast("That photo could not be opened.");
       return;
     }
-    state.photoDataUrl = await readFileAsDataUrl(file);
-    photoPreview.src = state.photoDataUrl;
-    photoPreview.classList.remove("hidden");
+    renderPhotoPreview();
+  });
+
+  removePhotoBtn.addEventListener("click", () => {
+    state.photoDataUrl = "";
+    photoInput.value = "";
+    renderPhotoPreview();
   });
 
   saveEntryBtn.addEventListener("click", saveEntry);
 
-  zoomInBtn.addEventListener("click", () => zoomAtlas(0.15));
-  zoomOutBtn.addEventListener("click", () => zoomAtlas(-0.15));
-  recenterBtn.addEventListener("click", () => {
-    resetAtlasTransform();
-    applyAtlasTransform();
-    hideAtlasPopup();
+  editTodayBtn.addEventListener("click", () => {
+    const entry = findTodayEntry();
+    if (!entry) return;
+    state.editingToday = true;
+    journalText.value = entry.text;
+    state.photoDataUrl = entry.photoDataUrl || "";
+    renderPhotoPreview();
+    renderToday();
+    journalText.focus();
   });
 
-  focusLatestBtn.addEventListener("click", () => {
-    recenterLatestEntry();
-  });
-
-  historyList.addEventListener("click", (event) => {
-    const deleteButton = event.target.closest(".history-delete-btn");
+  archiveList.addEventListener("click", (event) => {
+    const deleteButton = event.target.closest("[data-delete-id]");
     if (deleteButton) {
-      event.stopPropagation();
-      openDeleteConfirm(deleteButton.dataset.entryId);
+      openDeleteConfirm(deleteButton.dataset.deleteId);
       return;
     }
 
-    const card = event.target.closest(".history-item");
-    if (!card) return;
-    state.activeMemoryId = state.activeMemoryId === card.dataset.entryId ? "" : card.dataset.entryId;
-    renderHistory();
+    const dayLink = event.target.closest("a.day.is-kept");
+    if (!dayLink) {
+      const entry = event.target.closest(".entry");
+      if (entry && !event.target.closest("a, summary")) entry.classList.toggle("open");
+      return;
+    }
+    const target = document.querySelector(dayLink.getAttribute("href"));
+    if (!target) return;
+    event.preventDefault();
+    const fold = target.closest("details");
+    if (fold) fold.open = true;
+    target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+    target.classList.remove("flash");
+    void target.offsetWidth;
+    target.classList.add("flash");
   });
 
   cancelDeleteBtn.addEventListener("click", closeDeleteConfirm);
-  confirmDeleteBtn.addEventListener("click", deleteSelectedMemory);
+  confirmDeleteBtn.addEventListener("click", deleteSelectedPage);
+  confirmDialog.addEventListener("close", () => {
+    state.pendingDeleteId = "";
+  });
 
   exportDataBtn.addEventListener("click", exportEntries);
   importDataBtn.addEventListener("click", () => importDataInput.click());
@@ -272,593 +180,392 @@ function bindEvents() {
   signOutSyncBtn.addEventListener("click", signOutSync);
   syncNowBtn.addEventListener("click", syncNow);
 
-  confirmOverlay.addEventListener("click", (event) => {
-    if (event.target === confirmOverlay) {
-      closeDeleteConfirm();
-    }
-  });
-
-  window.addEventListener("resize", () => {
-    updateViewportSize(false);
-    renderSkyAtlas();
-    applyAtlasTransform();
-    hideAtlasPopup();
-  });
-
-  skyAtlas.addEventListener(
-    "wheel",
-    (event) => {
-      event.preventDefault();
-      zoomAtlas(event.deltaY > 0 ? -0.08 : 0.08, event.offsetX, event.offsetY);
-    },
-    { passive: false }
-  );
-
-  skyAtlas.addEventListener("pointerdown", (event) => {
-    state.atlas.dragging = true;
-    state.atlas.pointerId = event.pointerId;
-    state.atlas.lastX = event.clientX;
-    state.atlas.lastY = event.clientY;
-    state.atlas.dragDistance = 0;
-    skyAtlas.classList.add("dragging");
-    skyAtlas.setPointerCapture(event.pointerId);
-    hideAtlasPopup();
-  });
-
-  skyAtlas.addEventListener("pointermove", (event) => {
-    if (!state.atlas.dragging || state.atlas.pointerId !== event.pointerId) return;
-    const dx = event.clientX - state.atlas.lastX;
-    const dy = event.clientY - state.atlas.lastY;
-    state.atlas.dragDistance += Math.abs(dx) + Math.abs(dy);
-    const viewUnitsX = (dx / skyAtlas.clientWidth) * state.atlas.viewportWidth;
-    const viewUnitsY = (dy / skyAtlas.clientHeight) * state.atlas.viewportHeight;
-
-    state.atlas.x += viewUnitsX;
-    state.atlas.y += viewUnitsY;
-    state.atlas.lastX = event.clientX;
-    state.atlas.lastY = event.clientY;
-
-    clampAtlasPosition();
-    applyAtlasTransform();
-  });
-
-  const endDrag = (event) => {
-    if (state.atlas.pointerId !== null && event.pointerId !== state.atlas.pointerId) return;
-
-    if (state.atlas.dragDistance > 6) {
-      state.atlas.clickBlocked = true;
-      setTimeout(() => {
-        state.atlas.clickBlocked = false;
-      }, 120);
-    }
-
-    state.atlas.dragging = false;
-    state.atlas.pointerId = null;
-    state.atlas.dragDistance = 0;
-    skyAtlas.classList.remove("dragging");
-  };
-
-  skyAtlas.addEventListener("pointerup", endDrag);
-  skyAtlas.addEventListener("pointercancel", endDrag);
-
-  window.addEventListener("pointerdown", (event) => {
-    if (!event.target.closest("#skyAtlas") && !event.target.closest("#atlasPopup")) {
-      hideAtlasPopup();
-    }
-
-    if (state.activeMemoryId && !event.target.closest("#historyList")) {
-      state.activeMemoryId = "";
-      renderHistory();
-    }
+  // A page left open overnight should turn to the new day.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (dateNumber.dataset.day === localDayKey(new Date())) return;
+    renderDate();
+    pickPrompt();
+    renderAll();
   });
 }
 
-function setActiveView(viewName) {
-  state.activeView = viewName;
-
-  viewSections.forEach((section) => {
-    section.classList.toggle("active", section.dataset.view === viewName);
-  });
-
-  navButtons.forEach((button) => {
-    button.classList.toggle("active", button.dataset.go === viewName && button.classList.contains("nav-btn"));
-  });
-
-  if (viewName === "reflect") {
-    promptFlipCard.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+function renderAll() {
+  renderToday();
+  renderArchive();
+  renderStreak();
 }
 
-function showCustomizePanel(mode = "custom") {
-  lockPromptCard();
-  applyCustomizeMode(mode);
-  customizePanel.classList.remove("hidden");
-  reflectView.classList.add("reflect-expanded");
-  customizePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+/* Today's page */
+
+function renderDate() {
+  const now = new Date();
+  dateNumber.textContent = String(now.getDate());
+  dateNumber.dataset.day = localDayKey(now);
+  dateWeekday.textContent = now.toLocaleDateString(undefined, { weekday: "long" });
+  dateMonth.textContent = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  todayPage.dataset.sunday = String(now.getDay() === 0);
 }
 
-function toggleCustomizePanel(mode = "custom") {
-  const willShow = customizePanel.classList.contains("hidden");
-  customizePanel.classList.toggle("hidden", !willShow);
+function renderToday() {
+  const entry = findTodayEntry();
+  const showKept = Boolean(entry) && !state.editingToday;
 
-  if (willShow) {
-    lockPromptCard();
-    applyCustomizeMode(mode);
-    reflectView.classList.add("reflect-expanded");
-  } else {
-    unlockPromptCard();
-    reflectView.classList.remove("reflect-expanded");
+  composeArea.classList.toggle("hidden", showKept);
+  keptArea.classList.toggle("hidden", !showKept);
+
+  if (entry) {
+    promptText.textContent = smartQuotes(entry.promptText);
+    followUpText.textContent = entry.followUp;
+  } else if (state.selectedPrompt) {
+    promptText.textContent = smartQuotes(state.selectedPrompt.text);
+    followUpText.textContent = state.selectedPrompt.followUp || "";
   }
 
-  if (willShow) {
-    customizePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+  newPromptBtn.classList.toggle("hidden", Boolean(entry));
+  saveEntryBtn.textContent = state.editingToday ? "Save changes" : "Keep this page";
+
+  if (showKept) {
+    keptBody.innerHTML = "";
+    keptBody.append(...renderAnswer(entry, "kept"));
   }
+
+  syncSaveLabel();
+  growAnswerInput();
 }
 
-function resetPromptDecisionFlow() {
-  customizePanel.classList.add("hidden");
-  reflectView.classList.remove("reflect-expanded");
-  unlockPromptCard();
-  applyCustomizeMode("custom");
-  promptFlipCard.scrollIntoView({ behavior: "smooth", block: "center" });
+function growAnswerInput() {
+  journalText.style.height = "auto";
+  journalText.style.height = `${journalText.scrollHeight}px`;
 }
 
-function lockPromptCard() {
-  promptFlipCard.classList.add("revealed", "locked");
+function syncSaveLabel() {
+  if (state.editingToday) return;
+  const hasContent = journalText.value.trim() || state.photoDataUrl;
+  saveEntryBtn.textContent = hasContent ? "Keep this page" : "I wrote it on paper";
 }
 
-function unlockPromptCard() {
-  promptFlipCard.classList.remove("locked");
-}
-
-function applyCustomizeMode(mode) {
-  const isQuick = mode === "quick";
-  reflectionSettings.classList.toggle("hidden", isQuick);
-  customizeTitle.textContent = isQuick ? "Use Prompt" : "Customize";
-  customizeSubtitle.textContent = isQuick
-    ? "Capture your reflection with this prompt."
-    : "Shape your reflection flow.";
-}
-
-function renderTopics() {
-  topicList.innerHTML = "";
-  Object.entries(TOPIC_LABELS).forEach(([topic, label]) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `chip ${topic === state.selectedTopic ? "active" : ""}`;
-    btn.dataset.topic = topic;
-    btn.textContent = label;
-    topicList.append(btn);
-  });
-}
-
-function renderDepths() {
-  depthList.innerHTML = "";
-  DEPTHS.forEach((depth) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `depth-btn ${depth === state.selectedDepth ? "active" : ""}`;
-    btn.dataset.depth = depth;
-    btn.textContent = depth;
-    depthList.append(btn);
-  });
-}
-
-function syncCaptureMode() {
-  if (state.selectedMode === "text") {
-    journalText.classList.remove("hidden");
-    photoInputWrap.classList.add("hidden");
-  } else if (state.selectedMode === "photo") {
-    journalText.classList.add("hidden");
-    photoInputWrap.classList.remove("hidden");
-  } else {
-    journalText.classList.add("hidden");
-    photoInputWrap.classList.add("hidden");
-  }
+function renderPhotoPreview() {
+  const hasPhoto = Boolean(state.photoDataUrl);
+  photoFigure.classList.toggle("hidden", !hasPhoto);
+  photoPreview.src = hasPhoto ? state.photoDataUrl : "";
+  photoLabelText.textContent = hasPhoto ? "Change photo" : "Add a photo";
+  syncSaveLabel();
 }
 
 function pickPrompt() {
+  if (findTodayEntry()) {
+    renderToday();
+    return;
+  }
+
   if (!state.prompts.length) {
     state.selectedPrompt = null;
-    promptText.textContent = "Prompts are loading...";
+    promptText.textContent = "Today's question could not load. Write about anything that's on your mind.";
     followUpText.textContent = "";
     return;
   }
 
-  let topic = state.selectedTopic;
-  if (topic === "wildcard") topic = chooseWildcardTopic();
-
-  const relevant = state.prompts.filter((prompt) => prompt.topic === topic && prompt.depth === state.selectedDepth);
   const recentPromptIds = new Set(
     state.entries
-      .slice(-30)
+      .slice(-RECENT_PROMPT_WINDOW)
       .map((entry) => entry.promptId)
       .filter(Boolean)
   );
 
-  let pool = relevant.filter((prompt) => !recentPromptIds.has(prompt.id));
-  if (!pool.length) pool = relevant;
+  // Start new writers on lighter questions; bold ones join after the first week.
+  const depths = state.entries.length < 7 ? new Set(["gentle", "deeper"]) : DAILY_DEPTHS;
+  const daily = state.prompts.filter((prompt) => depths.has(prompt.depth));
+  let pool = daily.filter((prompt) => !recentPromptIds.has(prompt.id) && prompt.id !== state.selectedPrompt?.id);
+  if (!pool.length) pool = daily;
 
-  if (!pool.length) {
-    state.selectedPrompt = null;
-    promptText.textContent = "No prompts found for this setup.";
-    followUpText.textContent = "";
-    return;
-  }
-
-  const dayKey = new Date().toISOString().slice(0, 10);
-  const seed = hashString(`${dayKey}-${topic}-${state.selectedDepth}-${state.entries.length}-${state.promptRotation}`);
-  const index = Math.abs(seed) % pool.length;
-
-  state.selectedPrompt = pool[index];
-  promptKicker.textContent = TOPIC_LABELS[state.selectedPrompt.topic] || "Prompt";
-  promptText.textContent = state.selectedPrompt.text;
-  followUpText.textContent = state.selectedPrompt.followUp || "";
-}
-
-function chooseWildcardTopic() {
-  const topicUsage = {
-    self: 0,
-    relationships: 0,
-    work: 0,
-    body: 0,
-    gratitude: 0,
-    dreams: 0,
-  };
-
-  state.entries.slice(-14).forEach((entry) => {
-    if (topicUsage[entry.topic] !== undefined) topicUsage[entry.topic] += 1;
-  });
-
-  return Object.entries(topicUsage).sort((a, b) => a[1] - b[1])[0][0];
+  const seed = hashString(`${localDayKey(new Date())}-${state.promptRotation}`);
+  state.selectedPrompt = pool[Math.abs(seed) % pool.length];
+  renderToday();
 }
 
 function saveEntry() {
-  if (!state.selectedPrompt) {
-    showToast("Reveal a prompt first.");
-    return;
-  }
-
+  const todayEntry = findTodayEntry();
   const text = journalText.value.trim();
-  if (state.selectedMode === "text" && !text) {
-    showToast("Add a short note, or choose a different method.");
-    return;
-  }
-
-  if (state.selectedMode === "photo" && !state.photoDataUrl) {
-    showToast("Add a photo before saving.");
-    return;
-  }
-
+  const photoDataUrl = state.photoDataUrl;
+  const mode = photoDataUrl ? "photo" : text ? "text" : "offline";
   const now = new Date();
-  const topicForEntry = state.selectedTopic === "wildcard" ? state.selectedPrompt.topic : state.selectedTopic;
 
-  const entry = {
-    id: `${now.toISOString()}-${Math.abs(hashString(state.selectedPrompt.id + state.entries.length))}`,
+  if (todayEntry && state.editingToday) {
+    todayEntry.text = text;
+    todayEntry.mode = mode;
+    if (todayEntry.photoDataUrl !== photoDataUrl) {
+      todayEntry.photoDataUrl = photoDataUrl;
+      todayEntry.photoSynced = mode !== "photo";
+    }
+    todayEntry.updatedAt = now.toISOString();
+    finishSave("Changes saved.");
+    return;
+  }
+
+  const prompt = state.selectedPrompt;
+  if (!prompt) {
+    showToast("Today's question hasn't loaded yet.");
+    return;
+  }
+
+  state.entries.push({
+    id: `${now.toISOString()}-${Math.abs(hashString(prompt.id + state.entries.length))}`,
     date: now.toISOString(),
-    topic: topicForEntry,
-    topicPicker: state.selectedTopic,
-    depth: state.selectedDepth,
-    promptId: state.selectedPrompt.id,
-    promptText: state.selectedPrompt.text,
-    followUp: state.selectedPrompt.followUp || "",
-    mode: state.selectedMode,
+    topic: prompt.topic,
+    topicPicker: prompt.topic,
+    depth: prompt.depth,
+    promptId: prompt.id,
+    promptText: prompt.text,
+    followUp: prompt.followUp || "",
+    mode,
     text,
-    photoDataUrl: state.selectedMode === "photo" ? state.photoDataUrl : "",
-    photoSynced: state.selectedMode !== "photo",
+    photoDataUrl,
+    photoSynced: mode !== "photo",
     updatedAt: now.toISOString(),
-  };
+  });
 
-  state.entries.push(entry);
+  finishSave(mode === "offline" ? "Page kept. Your paper notes count." : "Page kept.", true);
+}
+
+function finishSave(message, animate = false) {
   persistEntries();
-
+  state.editingToday = false;
   journalText.value = "";
   photoInput.value = "";
   state.photoDataUrl = "";
-  photoPreview.src = "";
-  photoPreview.classList.add("hidden");
+  renderPhotoPreview();
 
-  renderSkyAtlas(entry);
-  renderHistory();
-  pickPrompt();
+  const update = () => {
+    renderAll();
+    showToast(message);
+  };
 
-  const milestoneHit = MILESTONES.has(state.entries.length);
-  showToast(milestoneHit ? `Milestone: ${state.entries.length} reflections.` : "Your sky expanded tonight.");
-  setActiveView("atlas");
-}
-
-function renderSkyAtlas(newEntry) {
-  atmosphereLayer.innerHTML = "";
-  nebulaLayer.innerHTML = "";
-  linkLayer.innerHTML = "";
-  nodeLayer.innerHTML = "";
-  eventLayer.innerHTML = "";
-
-  const nodes = state.entries.map((entry, index) => generateNode(entry, index));
-  state.latestNode = nodes[nodes.length - 1] || null;
-  const links = makeLinks(nodes);
-
-  skyMeta.textContent = `${state.entries.length} reflection${state.entries.length === 1 ? "" : "s"} so far`;
-
-  renderAtmosphere();
-  renderNebula(nodes);
-
-  links.forEach((link) => {
-    const line = createSvg("line", {
-      x1: link.from.x,
-      y1: link.from.y,
-      x2: link.to.x,
-      y2: link.to.y,
-      stroke: "rgba(235, 244, 255, 0.28)",
-      "stroke-width": String(link.strength),
-      "stroke-linecap": "round",
-    });
-    linkLayer.append(line);
-  });
-
-  nodes.forEach((node, index) => {
-    const entry = state.entries[index];
-    const fill = TOPIC_COLORS[node.topic] || TOPIC_COLORS.self;
-    const shape = makeNodeShape(node, fill);
-    shape.classList.add("node");
-    shape.style.animationDelay = `${(index % 9) * 0.31}s`;
-    shape.setAttribute("filter", "url(#softGlow)");
-    shape.setAttribute("tabindex", "0");
-    shape.setAttribute("role", "button");
-    shape.setAttribute("aria-label", `${TOPIC_LABELS[node.topic]} entry`);
-    shape.addEventListener("click", (event) => {
-      if (state.atlas.clickBlocked) return;
-      showAtlasPopup(entry, event);
-    });
-    nodeLayer.append(shape);
-  });
-
-  if (newEntry) {
-    const freshNode = nodes[nodes.length - 1];
-    const burst = createSvg("circle", {
-      cx: freshNode.x,
-      cy: freshNode.y,
-      r: "22",
-      fill: "none",
-      stroke: "rgba(253, 218, 166, 0.82)",
-      "stroke-width": "2",
-    });
-    burst.classList.add("new-burst");
-    eventLayer.append(burst);
-  }
-
-  if (MILESTONES.has(state.entries.length)) {
-    const comet = createSvg("path", {
-      d: "M 180 140 Q 680 50 1340 210",
-      stroke: "rgba(255, 229, 184, 0.82)",
-      "stroke-width": "3",
-      "stroke-linecap": "round",
-      "stroke-dasharray": "8 11",
-      fill: "none",
-    });
-    eventLayer.append(comet);
-  }
-}
-
-function makeNodeShape(node, fill) {
-  if (node.shape === "diamond") {
-    return createSvg("path", {
-      d: `M ${node.x} ${node.y - node.size} L ${node.x + node.size} ${node.y} L ${node.x} ${node.y + node.size} L ${node.x - node.size} ${node.y} Z`,
-      fill,
-    });
-  }
-
-  if (node.shape === "spark") {
-    return createSvg("path", {
-      d: `M ${node.x} ${node.y - node.size} L ${node.x + node.size * 0.3} ${node.y - node.size * 0.3} L ${node.x + node.size} ${node.y} L ${node.x + node.size * 0.3} ${node.y + node.size * 0.3} L ${node.x} ${node.y + node.size} L ${node.x - node.size * 0.3} ${node.y + node.size * 0.3} L ${node.x - node.size} ${node.y} L ${node.x - node.size * 0.3} ${node.y - node.size * 0.3} Z`,
-      fill,
-    });
-  }
-
-  return createSvg("circle", {
-    cx: node.x,
-    cy: node.y,
-    r: node.size,
-    fill,
-  });
-}
-
-function renderAtmosphere() {
-  for (let i = 0; i < 36; i += 1) {
-    const rng = mulberry32(hashString(`ambient-${i}`));
-    const dot = createSvg("circle", {
-      cx: String(26 + rng() * (WORLD_WIDTH - 52)),
-      cy: String(26 + rng() * (WORLD_HEIGHT - 52)),
-      r: String(0.9 + rng() * 1.8),
-      fill: "rgba(220, 236, 255, 0.5)",
-    });
-    dot.classList.add("ambient-dot");
-    dot.style.animationDelay = `${rng() * 3}s`;
-    atmosphereLayer.append(dot);
-  }
-
-  const variety = new Set(state.entries.slice(-7).map((entry) => entry.topic)).size;
-  if (variety >= 3) {
-    const aurora = createSvg("path", {
-      d: "M 0 640 Q 340 560 700 620 T 1600 580",
-      stroke: "rgba(153, 210, 255, 0.24)",
-      "stroke-width": "38",
-      fill: "none",
-      opacity: "0.82",
-    });
-    aurora.setAttribute("filter", "url(#nebulaBlur)");
-    atmosphereLayer.append(aurora);
-  }
-}
-
-function renderNebula(nodes) {
-  const deepNodes = nodes.filter((node) => node.depth !== "gentle");
-  deepNodes.forEach((node, index) => {
-    if (index % 2 !== 0) return;
-    const cloud = createSvg("ellipse", {
-      cx: node.x,
-      cy: node.y,
-      rx: String(34 + (index % 3) * 11),
-      ry: String(16 + (index % 4) * 7),
-      fill: "rgba(166, 145, 255, 0.19)",
-      opacity: "0.48",
-    });
-    cloud.setAttribute("filter", "url(#nebulaBlur)");
-    nebulaLayer.append(cloud);
-  });
-
-  if (!nodes.length) {
-    renderWrappedAtlasHint("Your first reflection will light this atlas.");
-  }
-}
-
-function renderWrappedAtlasHint(message) {
-  const maxLineWidth = (state.atlas.viewportWidth * 0.74) / Math.max(state.atlas.zoom, 1);
-  const fontSize = clamp((state.atlas.viewportWidth * 0.052) / Math.max(state.atlas.zoom, 1), 18, 34);
-  const lines = wrapTextToWidth(message, maxLineWidth, fontSize * 0.54);
-  const lineHeight = fontSize * 1.2;
-  const startY = WORLD_HEIGHT / 2 - ((lines.length - 1) * lineHeight) / 2;
-
-  lines.forEach((line, index) => {
-    const hint = createSvg("text", {
-      x: String(WORLD_WIDTH / 2),
-      y: String(startY + index * lineHeight),
-      fill: "rgba(234, 239, 255, 0.82)",
-      "text-anchor": "middle",
-      "font-size": String(fontSize),
-      "font-family": "Cormorant Garamond, serif",
-    });
-    hint.textContent = line;
-    nebulaLayer.append(hint);
-  });
-}
-
-function wrapTextToWidth(text, maxWidth, avgCharWidth) {
-  const words = text.trim().split(/\s+/);
-  const lines = [];
-  let current = "";
-
-  words.forEach((word) => {
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length * avgCharWidth <= maxWidth || !current) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      current = word;
-    }
-  });
-
-  if (current) lines.push(current);
-  return lines;
-}
-
-function generateNode(entry, index) {
-  const seed = hashString(`${entry.id}-${entry.topic}-${entry.depth}-${entry.mode}`);
-  const rng = mulberry32(seed);
-  const center = TOPIC_CENTERS[entry.topic] || [0.5, 0.45];
-
-  const rangeX = WORLD_WIDTH * 0.2;
-  const rangeY = WORLD_HEIGHT * 0.24;
-  const randomX = center[0] * WORLD_WIDTH + (rng() - 0.5) * rangeX * 2;
-  const randomY = center[1] * WORLD_HEIGHT + (rng() - 0.5) * rangeY * 2;
-
-  const x = clamp(randomX + Math.sin(index * 0.29) * 30, 44, WORLD_WIDTH - 44);
-  const y = clamp(randomY + Math.cos(index * 0.22) * 18, 40, WORLD_HEIGHT - 40);
-
-  const sizeByDepth = { gentle: 3.8, deeper: 5.2, bold: 6.4, ethereal: 7.8 };
-  const size = sizeByDepth[entry.depth] + rng() * 1.6;
-
-  const shapePick = Math.floor(rng() * 3);
-  const shape = shapePick === 0 ? "circle" : shapePick === 1 ? "diamond" : "spark";
-
-  return { id: entry.id, x, y, size, topic: entry.topic, depth: entry.depth, shape };
-}
-
-function makeLinks(nodes) {
-  const links = [];
-
-  for (let i = 0; i < nodes.length; i += 1) {
-    const current = nodes[i];
-    for (let j = i - 1; j >= 0; j -= 1) {
-      const previous = nodes[j];
-      const distance = Math.hypot(current.x - previous.x, current.y - previous.y);
-      if (distance > 300) continue;
-
-      if (current.topic === previous.topic || j === i - 1) {
-        links.push({
-          from: previous,
-          to: current,
-          strength: current.topic === previous.topic ? 1.35 : 0.75,
-        });
-        break;
-      }
-    }
-  }
-
-  return links;
-}
-
-function renderHistory() {
-  historyList.innerHTML = "";
-
-  const latest = [...state.entries].reverse().slice(0, 16);
-  if (!latest.length) {
-    const empty = document.createElement("p");
-    empty.className = "history-meta";
-    empty.textContent = "No memories yet. Add your first reflection from the + button.";
-    historyList.append(empty);
+  if (!animate || prefersReducedMotion()) {
+    update();
     return;
   }
 
-  latest.forEach((entry) => {
-    const card = document.createElement("article");
-    card.className = `history-item ${entry.id === state.activeMemoryId ? "active" : ""}`;
-    card.dataset.entryId = entry.id;
+  todayPage.classList.add("tearing");
+  todayPage.addEventListener(
+    "animationend",
+    () => {
+      todayPage.classList.remove("tearing");
+      update();
+      todayPage.classList.add("settling");
+      todayPage.addEventListener("animationend", () => todayPage.classList.remove("settling"), { once: true });
+    },
+    { once: true }
+  );
+}
 
-    const meta = document.createElement("p");
-    meta.className = "history-meta";
-    const day = new Date(entry.date).toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-    meta.textContent = `${day} • ${TOPIC_LABELS[entry.topic] || entry.topic} • ${entry.depth}`;
+function renderAnswer(entry, context) {
+  const nodes = [];
 
-    const prompt = document.createElement("p");
-    prompt.className = "history-text";
-    prompt.textContent = entry.promptText;
+  if (entry.text) {
+    const answer = document.createElement("p");
+    answer.className = context === "kept" ? "" : "entry-answer";
+    answer.textContent = entry.text;
+    nodes.push(answer);
+  } else if (!entry.photoDataUrl) {
+    const paper = document.createElement("p");
+    paper.className = context === "kept" ? "on-paper" : "entry-answer on-paper";
+    paper.textContent = "Answered on paper.";
+    nodes.push(paper);
+  }
 
-    card.append(meta, prompt);
+  if (entry.photoDataUrl) {
+    const img = document.createElement("img");
+    img.src = entry.photoDataUrl;
+    img.alt = "Photo kept with this page";
+    img.loading = "lazy";
+    if (context !== "kept") img.className = "entry-photo";
+    nodes.push(img);
+  }
 
-    if (entry.text) {
-      const note = document.createElement("p");
-      note.className = "history-meta";
-      note.textContent = `"${truncate(entry.text, 150)}"`;
-      card.append(note);
-    }
+  return nodes;
+}
 
-    if (entry.photoDataUrl) {
-      const img = document.createElement("img");
-      img.className = "history-thumb";
-      img.src = entry.photoDataUrl;
-      img.alt = "Reflection photo";
-      card.append(img);
-    }
+/* Streak */
 
-    if (entry.id === state.activeMemoryId) {
-      const deleteBtn = document.createElement("button");
-      deleteBtn.type = "button";
-      deleteBtn.className = "history-delete-btn";
-      deleteBtn.dataset.entryId = entry.id;
-      deleteBtn.setAttribute("aria-label", "Delete memory");
-      deleteBtn.innerHTML =
-        '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M7 6l1 14h8l1-14" /><path d="M10 10v6" /><path d="M14 10v6" /></svg>';
-      card.append(deleteBtn);
-    }
+function renderStreak() {
+  const keptDays = new Set(state.entries.map((entry) => localDayKey(new Date(entry.date))));
+  if (!keptDays.size) {
+    streakText.textContent = "";
+    return;
+  }
 
-    historyList.append(card);
+  const cursor = new Date();
+  if (!keptDays.has(localDayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+
+  let streak = 0;
+  while (keptDays.has(localDayKey(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  if (streak >= 2) {
+    streakText.textContent = `${streak} days in a row`;
+  } else {
+    streakText.textContent = `${keptDays.size} ${keptDays.size === 1 ? "page" : "pages"} kept`;
+  }
+}
+
+/* Archive */
+
+function renderArchive() {
+  archiveList.innerHTML = "";
+  const todayEntry = findTodayEntry();
+  const past = state.entries.filter((entry) => entry !== todayEntry).reverse();
+
+  if (!past.length) {
+    const empty = document.createElement("p");
+    empty.className = "archive-empty";
+    empty.textContent = "Pages you keep will collect here, a month at a time.";
+    archiveList.append(empty);
+    return;
+  }
+
+  const months = new Map();
+  past.forEach((entry) => {
+    const date = new Date(entry.date);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    if (!months.has(key)) months.set(key, []);
+    months.get(key).push(entry);
+  });
+
+  const allByDay = new Map();
+  state.entries.forEach((entry) => {
+    const key = localDayKey(new Date(entry.date));
+    if (!allByDay.has(key)) allByDay.set(key, entry);
+  });
+
+  [...months.entries()].forEach(([key, entries], index) => {
+    const [year, month] = key.split("-").map(Number);
+    archiveList.append(renderMonth(year, month - 1, entries, allByDay, index === 0));
   });
 }
+
+function renderMonth(year, monthIndex, entries, allByDay, expanded) {
+  const section = document.createElement("section");
+  section.className = "month";
+
+  const first = new Date(year, monthIndex, 1);
+  const header = document.createElement("div");
+  header.className = "month-header";
+  const name = document.createElement("h3");
+  name.className = "month-name";
+  name.textContent = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const count = document.createElement("p");
+  count.className = "month-count";
+  const daysKept = new Set(entries.map((entry) => localDayKey(new Date(entry.date)))).size;
+  count.textContent = `${daysKept} of ${daysInMonth(year, monthIndex)} days`;
+  header.append(name, count);
+
+  section.append(header, renderMonthGrid(year, monthIndex, allByDay));
+
+  if (expanded) {
+    entries.forEach((entry) => section.append(renderEntry(entry)));
+    return section;
+  }
+
+  // Older months stay folded so the archive reads as calendars first.
+  const foldLabel = `Read ${entries.length} ${entries.length === 1 ? "page" : "pages"}`;
+  const fold = document.createElement("details");
+  fold.className = "month-fold";
+  const summary = document.createElement("summary");
+  summary.className = "text-btn";
+  summary.textContent = foldLabel;
+  fold.append(summary);
+  entries.forEach((entry) => fold.append(renderEntry(entry)));
+  fold.addEventListener("toggle", () => {
+    summary.textContent = fold.open ? "Fold away" : foldLabel;
+  });
+  section.append(fold);
+  return section;
+}
+
+function renderMonthGrid(year, monthIndex, allByDay) {
+  const grid = document.createElement("div");
+  grid.className = "month-grid";
+  grid.setAttribute("role", "group");
+  grid.setAttribute("aria-label", "Days kept this month");
+
+  const mondayFirst = [1, 2, 3, 4, 5, 6, 0];
+  mondayFirst.forEach((dayIndex) => {
+    const label = document.createElement("span");
+    label.className = "weekday";
+    label.setAttribute("aria-hidden", "true");
+    label.textContent = new Date(2024, 0, 7 + dayIndex).toLocaleDateString(undefined, { weekday: "narrow" });
+    grid.append(label);
+  });
+
+  const offset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+  for (let i = 0; i < offset; i += 1) {
+    grid.append(document.createElement("span"));
+  }
+
+  const todayKey = localDayKey(new Date());
+  for (let day = 1; day <= daysInMonth(year, monthIndex); day += 1) {
+    const date = new Date(year, monthIndex, day);
+    const key = localDayKey(date);
+    const entry = allByDay.get(key);
+    const cell = document.createElement(entry ? "a" : "span");
+    cell.className = "day";
+    cell.textContent = String(day);
+    if (key === todayKey) cell.classList.add("is-today");
+    if (entry) {
+      cell.classList.add("is-kept");
+      cell.href = key === todayKey ? "#todayPage" : `#${entryAnchor(entry)}`;
+      cell.setAttribute("aria-label", `${date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}, kept`);
+    } else {
+      cell.setAttribute("aria-hidden", "true");
+    }
+    grid.append(cell);
+  }
+
+  return grid;
+}
+
+function renderEntry(entry) {
+  const article = document.createElement("article");
+  article.className = "entry";
+  article.id = entryAnchor(entry);
+
+  const date = new Date(entry.date);
+  const dateCol = document.createElement("p");
+  dateCol.className = `entry-date${date.getDay() === 0 ? " sunday" : ""}`;
+  const day = document.createElement("span");
+  day.className = "entry-day";
+  day.textContent = String(date.getDate());
+  const weekday = document.createElement("span");
+  weekday.className = "entry-weekday";
+  weekday.textContent = date.toLocaleDateString(undefined, { weekday: "short" });
+  dateCol.append(day, weekday);
+
+  const body = document.createElement("div");
+  const question = document.createElement("h4");
+  question.className = "entry-question";
+  question.textContent = smartQuotes(entry.promptText);
+  body.append(question, ...renderAnswer(entry, "archive"));
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "text-btn";
+  deleteBtn.dataset.deleteId = entry.id;
+  deleteBtn.textContent = "Delete";
+  deleteBtn.setAttribute("aria-label", `Delete page from ${date.toLocaleDateString(undefined, { month: "long", day: "numeric" })}`);
+  body.append(deleteBtn);
+
+  article.append(dateCol, body);
+  return article;
+}
+
+function entryAnchor(entry) {
+  return `page-${Math.abs(hashString(entry.id))}`;
+}
+
+/* Delete */
 
 function openDeleteConfirm(entryId) {
   const entry = state.entries.find((item) => item.id === entryId);
@@ -866,47 +573,157 @@ function openDeleteConfirm(entryId) {
 
   const day = new Date(entry.date).toLocaleDateString(undefined, {
     weekday: "long",
-    month: "short",
+    month: "long",
     day: "numeric",
   });
 
   state.pendingDeleteId = entryId;
-  confirmText.textContent = `Delete ${TOPIC_LABELS[entry.topic]} memory from ${day}? This cannot be undone.`;
-  confirmOverlay.classList.remove("hidden");
+  confirmText.textContent = `The page from ${day} will be removed for good.`;
+  confirmDialog.showModal();
 }
 
 function closeDeleteConfirm() {
-  state.pendingDeleteId = "";
-  confirmOverlay.classList.add("hidden");
+  confirmDialog.close();
 }
 
-function deleteSelectedMemory() {
-  if (!state.pendingDeleteId) {
+function deleteSelectedPage() {
+  const deleteId = state.pendingDeleteId;
+  if (!deleteId) {
     closeDeleteConfirm();
     return;
   }
 
   const deletedAt = new Date().toISOString();
-  state.pendingDeletes = state.pendingDeletes.filter((item) => item.id !== state.pendingDeleteId);
-  state.pendingDeletes.push({ id: state.pendingDeleteId, deletedAt });
+  state.pendingDeletes = state.pendingDeletes.filter((item) => item.id !== deleteId);
+  state.pendingDeletes.push({ id: deleteId, deletedAt });
   persistPendingDeletes();
 
-  const nextEntries = state.entries.filter((entry) => entry.id !== state.pendingDeleteId);
-  state.entries = nextEntries;
-  state.activeMemoryId = "";
+  state.entries = state.entries.filter((entry) => entry.id !== deleteId);
   persistEntries();
   closeDeleteConfirm();
 
-  renderSkyAtlas();
-  renderHistory();
   pickPrompt();
-  hideAtlasPopup();
-  showToast("Memory deleted.");
+  renderAll();
+  showToast("Page deleted.");
 }
+
+/* Sync status */
+
+function renderSyncStatus() {
+  const isConnected = Boolean(state.sync?.connected);
+  const isSyncing = Boolean(state.sync?.syncing);
+  const provider = state.sync?.provider === "google" ? "Google" : "a sync key";
+  const providerDetail = state.sync?.email ? ` (${state.sync.email})` : "";
+
+  connectSyncBtn.classList.toggle("hidden", isConnected);
+  connectSyncKeyBtn.classList.toggle("hidden", isConnected);
+  connectSyncKeyBtn.disabled = isSyncing;
+  signOutSyncBtn.classList.toggle("hidden", !isConnected || isSyncing);
+  syncNowBtn.classList.toggle("hidden", !isConnected);
+  syncNowBtn.disabled = isSyncing;
+  syncNowBtn.textContent = isSyncing ? "Syncing…" : "Sync now";
+
+  if (!isConnected) {
+    syncStatus.textContent = "Saved in this browser only. Nothing leaves this device unless you turn on sync.";
+    return;
+  }
+
+  if (state.sync.lastSyncedAt) {
+    const stamp = new Date(state.sync.lastSyncedAt).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    syncStatus.textContent = `Syncing with ${provider}${providerDetail}. Last synced ${stamp}.`;
+    return;
+  }
+
+  syncStatus.textContent = `Connected to ${provider}${providerDetail}. Pages stay here until you tap Sync now.`;
+}
+
+/* Helpers */
+
+function findTodayEntry() {
+  const todayKey = localDayKey(new Date());
+  for (let i = state.entries.length - 1; i >= 0; i -= 1) {
+    if (localDayKey(new Date(state.entries[i].date)) === todayKey) return state.entries[i];
+  }
+  return null;
+}
+
+function smartQuotes(text) {
+  return text
+    .replace(/(^|[\s(\[])"/g, "$1\u201c")
+    .replace(/"/g, "\u201d")
+    .replace(/(^|[\s(\[])'/g, "$1\u2018")
+    .replace(/'/g, "\u2019");
+}
+
+function localDayKey(date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function daysInMonth(year, monthIndex) {
+  return new Date(year, monthIndex + 1, 0).getDate();
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+// Phone photos are several MB; localStorage holds ~5 MB total, so shrink before keeping.
+async function shrinkImage(file) {
+  const original = await readFileAsDataUrl(file);
+  try {
+    const img = new Image();
+    img.src = original;
+    await img.decode();
+    const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const shrunk = canvas.toDataURL("image/jpeg", 0.82);
+    return shrunk.length < original.length ? shrunk : original;
+  } catch (err) {
+    console.error("Photo resize failed, keeping original:", err);
+    return original;
+  }
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function hashString(value) {
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = (hash << 5) - hash + value.charCodeAt(i);
+    hash |= 0;
+  }
+  return hash;
+}
+
+function showToast(message) {
+  toast.textContent = message;
+  toast.classList.add("visible");
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => {
+    toast.classList.remove("visible");
+  }, 2200);
+}
+
+/* Backup */
 
 function exportEntries() {
   if (!state.entries.length) {
-    showToast("No memories to export yet.");
+    showToast("No pages to back up yet.");
     return;
   }
 
@@ -927,7 +744,7 @@ function exportEntries() {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
-  showToast("Memories exported.");
+  showToast("Backup downloaded.");
 }
 
 async function importEntriesFromFile() {
@@ -942,7 +759,7 @@ async function importEntriesFromFile() {
     const importedEntries = normalizeImportedEntries(parsed);
 
     if (!importedEntries.length) {
-      showToast("No valid memories found in file.");
+      showToast("No pages found in that file.");
       return;
     }
 
@@ -954,120 +771,17 @@ async function importEntriesFromFile() {
 
     state.entries = [...mergedById.values()].sort((a, b) => a.date.localeCompare(b.date));
     persistEntries();
-    renderSkyAtlas();
-    renderHistory();
     pickPrompt();
-    hideAtlasPopup();
+    renderAll();
 
-    showToast(`Imported ${addedCount} new memories.`);
+    showToast(`Restored ${addedCount} new ${addedCount === 1 ? "page" : "pages"}.`);
   } catch (err) {
     console.error("Import failed:", err);
-    showToast("Could not import that file.");
+    showToast("That file isn't a Day by Day backup.");
   }
 }
 
-function zoomAtlas(delta, pointerX, pointerY) {
-  const previousZoom = state.atlas.zoom;
-  state.atlas.zoom = clamp(state.atlas.zoom + delta, state.atlas.minZoom, state.atlas.maxZoom);
-  const nextZoom = state.atlas.zoom;
-
-  if (pointerX !== undefined && pointerY !== undefined && previousZoom !== nextZoom) {
-    const focusX = (pointerX / skyAtlas.clientWidth) * state.atlas.viewportWidth;
-    const focusY = (pointerY / skyAtlas.clientHeight) * state.atlas.viewportHeight;
-    state.atlas.x = focusX - ((focusX - state.atlas.x) / previousZoom) * nextZoom;
-    state.atlas.y = focusY - ((focusY - state.atlas.y) / previousZoom) * nextZoom;
-  }
-
-  clampAtlasPosition();
-  applyAtlasTransform();
-}
-
-function resetAtlasTransform() {
-  state.atlas.zoom = 1;
-  syncAtlasMinZoom();
-  state.atlas.zoom = Math.max(1, state.atlas.minZoom);
-  state.atlas.x = (state.atlas.viewportWidth - WORLD_WIDTH * state.atlas.zoom) / 2;
-  state.atlas.y = (state.atlas.viewportHeight - WORLD_HEIGHT * state.atlas.zoom) / 2;
-}
-
-function clampAtlasPosition() {
-  const scaledWidth = WORLD_WIDTH * state.atlas.zoom;
-  const scaledHeight = WORLD_HEIGHT * state.atlas.zoom;
-
-  const minX = Math.min(0, state.atlas.viewportWidth - scaledWidth);
-  const minY = Math.min(0, state.atlas.viewportHeight - scaledHeight);
-  const maxX = 0;
-  const maxY = 0;
-
-  state.atlas.x = clamp(state.atlas.x, minX, maxX);
-  state.atlas.y = clamp(state.atlas.y, minY, maxY);
-}
-
-function applyAtlasTransform() {
-  worldLayer.setAttribute(
-    "transform",
-    `matrix(${state.atlas.zoom.toFixed(3)} 0 0 ${state.atlas.zoom.toFixed(3)} ${state.atlas.x.toFixed(2)} ${state.atlas.y.toFixed(2)})`
-  );
-}
-
-function recenterLatestEntry() {
-  if (!state.latestNode) {
-    showToast("Add a reflection to focus on its star.");
-    return;
-  }
-
-  state.atlas.x = state.atlas.viewportWidth / 2 - state.atlas.zoom * state.latestNode.x;
-  state.atlas.y = state.atlas.viewportHeight / 2 - state.atlas.zoom * state.latestNode.y;
-  clampAtlasPosition();
-  applyAtlasTransform();
-  hideAtlasPopup();
-}
-
-function showAtlasPopup(entry, event) {
-  const day = new Date(entry.date).toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-
-  atlasPopup.innerHTML = `<p class="popup-topic">${TOPIC_LABELS[entry.topic]}</p><p class="popup-date">${day}</p>`;
-
-  const svgRect = skyAtlas.getBoundingClientRect();
-  const x = clamp(event.clientX - svgRect.left, 26, svgRect.width - 26);
-  const y = clamp(event.clientY - svgRect.top, 26, svgRect.height - 26);
-
-  atlasPopup.style.left = `${x}px`;
-  atlasPopup.style.top = `${y}px`;
-  atlasPopup.classList.remove("hidden");
-}
-
-function hideAtlasPopup() {
-  atlasPopup.classList.add("hidden");
-}
-
-function updateViewportSize(recenter) {
-  const width = Math.max(320, Math.round(skyAtlas.clientWidth));
-  const height = Math.max(280, Math.round(skyAtlas.clientHeight));
-
-  state.atlas.viewportWidth = width;
-  state.atlas.viewportHeight = height;
-  skyAtlas.setAttribute("viewBox", `0 0 ${width} ${height}`);
-
-  syncAtlasMinZoom();
-
-  if (recenter) {
-    resetAtlasTransform();
-  } else {
-    state.atlas.zoom = Math.max(state.atlas.zoom, state.atlas.minZoom);
-    clampAtlasPosition();
-  }
-}
-
-function syncAtlasMinZoom() {
-  const coverX = state.atlas.viewportWidth / WORLD_WIDTH;
-  const coverY = state.atlas.viewportHeight / WORLD_HEIGHT;
-  state.atlas.minZoom = Math.max(0.7, coverX, coverY);
-}
+/* Storage */
 
 function persistEntries() {
   try {
@@ -1143,33 +857,7 @@ function normalizeEntry(entry) {
   };
 }
 
-function renderSyncStatus() {
-  const isConnected = Boolean(state.sync?.connected);
-  const isSyncing = Boolean(state.sync?.syncing);
-  const provider = state.sync?.provider === "google" ? "Google" : "sync key";
-  const providerDetail = state.sync?.email ? ` (${state.sync.email})` : "";
-
-  connectSyncBtn.textContent = isConnected ? "Connected with Google" : "Connect with Google";
-  connectSyncBtn.disabled = isConnected;
-  connectSyncBtn.classList.toggle("subdued", isConnected);
-  connectSyncKeyBtn.disabled = isSyncing;
-  signOutSyncBtn.classList.toggle("hidden", !isConnected || isSyncing);
-  syncNowBtn.disabled = !isConnected || isSyncing;
-  syncNowBtn.textContent = isSyncing ? "Syncing..." : "Sync now";
-
-  if (!isConnected) {
-    syncStatus.textContent = "Local-only mode. Connect to sync across devices.";
-    return;
-  }
-
-  if (state.sync.lastSyncedAt) {
-    const stamp = new Date(state.sync.lastSyncedAt).toLocaleString();
-    syncStatus.textContent = `Connected via ${provider}${providerDetail}. Last synced ${stamp}.`;
-    return;
-  }
-
-  syncStatus.textContent = `Connected via ${provider}${providerDetail}. Your data stays local until you tap Sync now.`;
-}
+/* Sync */
 
 function connectSyncWithGoogle() {
   if (state.sync.connected) {
@@ -1323,8 +1011,8 @@ async function syncNow() {
     state.sync.lastError = "";
     persistSyncMeta();
     persistEntries();
-    renderSkyAtlas();
-    renderHistory();
+    pickPrompt();
+    renderAll();
     showToast("Sync complete.");
   } catch (err) {
     console.error("Sync failed:", err);
@@ -1569,14 +1257,6 @@ function persistPendingDeletes() {
   }
 }
 
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.add("visible");
-  setTimeout(() => {
-    toast.classList.remove("visible");
-  }, 1900);
-}
-
 function handleAuthNotice() {
   const requestUrl = new URL(window.location.href);
   const authState = requestUrl.searchParams.get("auth") || "";
@@ -1592,48 +1272,4 @@ function handleAuthNotice() {
 
   requestUrl.searchParams.delete("auth");
   window.history.replaceState({}, "", requestUrl.toString());
-}
-
-function truncate(value, maxLength) {
-  if (value.length <= maxLength) return value;
-  return `${value.slice(0, maxLength - 1)}...`;
-}
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
-function createSvg(tag, attributes) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  Object.entries(attributes).forEach(([key, value]) => {
-    node.setAttribute(key, value);
-  });
-  return node;
-}
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
-function hashString(value) {
-  let hash = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash << 5) - hash + value.charCodeAt(i);
-    hash |= 0;
-  }
-  return hash;
-}
-
-function mulberry32(seed) {
-  return function random() {
-    let t = (seed += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }

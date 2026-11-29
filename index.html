@@ -3,171 +3,95 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Day by Day</title>
-    <link rel="icon" type="image/svg+xml" href="/moon-atlas-icon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/day-icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="backdrop" aria-hidden="true"></div>
-
-    <main class="app-shell">
-      <header class="title-wrap">
-        <h1>Day by Day</h1>
-        <p class="subtitle">A moonlit atlas shaped by your reflections.</p>
+    <main class="desk">
+      <header class="masthead">
+        <p class="wordmark">Day by Day</p>
+        <p id="streakText" class="streak"></p>
       </header>
 
-      <section class="view active" data-view="atlas" aria-label="Sky Atlas view">
-        <article class="card sky-panel">
-          <div class="panel-top">
-            <h2>Sky Atlas</h2>
-            <p id="skyMeta">0 reflections so far</p>
+      <article id="todayPage" class="page" aria-labelledby="promptText">
+        <div class="page-date">
+          <p id="dateNumber" class="date-number" aria-hidden="true"></p>
+          <div class="date-words">
+            <p id="dateWeekday" class="date-weekday"></p>
+            <p id="dateMonth" class="date-month"></p>
           </div>
-          <p class="helper-copy">Drag to roam. Pinch trackpad or use +/- for zoom.</p>
+        </div>
 
-          <div class="atlas-controls">
-            <button id="zoomOutBtn" class="glass-btn" type="button" aria-label="Zoom out">-</button>
-            <button id="recenterBtn" class="glass-btn" type="button">Recenter</button>
-            <button id="focusLatestBtn" class="glass-btn" type="button">Latest Star</button>
-            <button id="zoomInBtn" class="glass-btn" type="button" aria-label="Zoom in">+</button>
-          </div>
+        <h1 id="promptText" class="question">Finding today&apos;s question…</h1>
+        <p id="followUpText" class="follow-up"></p>
 
-          <div class="atlas-canvas">
-            <svg id="skyAtlas" viewBox="0 0 1000 620" role="img" aria-label="Procedural sky you can pan and zoom">
-              <defs>
-                <linearGradient id="skyGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#080b1a" />
-                  <stop offset="100%" stop-color="#111734" />
-                </linearGradient>
-                <filter
-                  id="softGlow"
-                  x="-250%"
-                  y="-250%"
-                  width="600%"
-                  height="600%"
-                  filterUnits="objectBoundingBox"
-                  color-interpolation-filters="sRGB"
-                >
-                  <feDropShadow dx="0" dy="0" stdDeviation="2.8" flood-color="#ffdba0" flood-opacity="0.62" />
-                </filter>
-                <filter id="nebulaBlur" x="-100%" y="-100%" width="300%" height="300%">
-                  <feGaussianBlur stdDeviation="16" />
-                </filter>
-              </defs>
-              <g id="worldLayer">
-                <rect x="0" y="0" width="1600" height="900" fill="url(#skyGradient)"></rect>
-                <g id="atmosphereLayer"></g>
-                <g id="nebulaLayer"></g>
-                <g id="linkLayer"></g>
-                <g id="nodeLayer"></g>
-                <g id="eventLayer"></g>
-              </g>
-            </svg>
-            <div id="atlasPopup" class="atlas-popup hidden"></div>
+        <div id="composeArea" class="compose">
+          <button id="newPromptBtn" class="text-btn" type="button">Ask me something else</button>
+
+          <label class="visually-hidden" for="journalText">Your answer</label>
+          <textarea id="journalText" class="answer-input" rows="5" placeholder="Write a few lines…"></textarea>
+
+          <figure id="photoFigure" class="photo-figure hidden">
+            <img id="photoPreview" alt="Photo attached to today's page" />
+            <button id="removePhotoBtn" class="text-btn" type="button">Remove photo</button>
+          </figure>
+
+          <div class="compose-actions">
+            <label class="text-btn photo-label">
+              <input id="photoInput" type="file" accept="image/*" class="visually-hidden" />
+              <span id="photoLabelText">Add a photo</span>
+            </label>
+            <button id="saveEntryBtn" class="keep-btn" type="button">Keep this page</button>
           </div>
-        </article>
+        </div>
+
+        <div id="keptArea" class="kept hidden">
+          <div id="keptBody" class="kept-body"></div>
+          <div class="kept-actions">
+            <p class="kept-note">Kept. New question tomorrow.</p>
+            <button id="editTodayBtn" class="text-btn" type="button">Edit</button>
+          </div>
+        </div>
+      </article>
+
+      <section class="archive" aria-labelledby="archiveTitle">
+        <h2 id="archiveTitle" class="archive-title">Earlier pages</h2>
+        <div id="archiveList"></div>
       </section>
 
-      <section class="view" data-view="reflect" aria-label="Reflect view">
-        <article id="promptFlipCard" class="card flip-card" aria-live="polite">
-          <div class="flip-face flip-front">
-            <p class="flip-kicker">Today&apos;s reflection</p>
-            <h2>Unfold a small wonder</h2>
-            <p class="helper-copy">Turn the card when you are ready to meet a question worth sitting with.</p>
-            <button id="revealPromptBtn" class="primary-btn" type="button">Reveal today&apos;s prompt</button>
-            <button id="customizeToggleBtn" class="ghost-btn subdued" type="button">Customize today&apos;s reflection</button>
-          </div>
-
-          <div class="flip-face flip-back">
-            <p id="promptKicker" class="flip-kicker">Prompt</p>
-            <p id="promptText" class="prompt-text">Take a breath, then reveal.</p>
-            <p id="followUpText" class="follow-up"></p>
-            <div class="prompt-actions">
-              <button id="usePromptBtn" class="primary-btn" type="button">Use this prompt</button>
-              <button id="customizeFromBackBtn" class="ghost-btn subdued" type="button">Customize reflection</button>
-              <button id="newPromptBtn" class="ghost-btn" type="button">Try another prompt</button>
-            </div>
-          </div>
-        </article>
-
-        <article id="customizePanel" class="card journal-panel hidden">
-          <div class="panel-top">
-            <h2 id="customizeTitle">Customize</h2>
-            <p id="customizeSubtitle">Shape your reflection flow.</p>
-          </div>
-
-          <div id="reflectionSettings" class="reflection-settings">
-            <div>
-              <p class="input-label">Topic</p>
-              <div id="topicList" class="topic-list" role="radiogroup" aria-label="Choose reflection topic"></div>
-            </div>
-
-            <div>
-              <p class="input-label">Depth</p>
-              <div id="depthList" class="depth-list" role="radiogroup" aria-label="Choose reflection depth"></div>
-            </div>
-          </div>
-
-          <div>
-            <p class="input-label">Capture method</p>
-            <div id="modeList" class="mode-list" role="radiogroup" aria-label="How did you journal?">
-              <button class="mode-btn active" data-mode="offline" type="button">I wrote offline</button>
-              <button class="mode-btn" data-mode="text" type="button">Write here</button>
-              <button class="mode-btn" data-mode="photo" type="button">Add photo</button>
-            </div>
-            <textarea id="journalText" class="text-input hidden" rows="6" placeholder="Write whatever surfaced for you today..."></textarea>
-            <div id="photoInputWrap" class="photo-wrap hidden">
-              <input id="photoInput" type="file" accept="image/*" capture="environment" />
-              <img id="photoPreview" alt="Selected reflection" class="photo-preview hidden" />
-            </div>
-          </div>
-
-          <button id="saveEntryBtn" class="primary-btn" type="button">Add this reflection to my atlas</button>
-        </article>
-      </section>
-
-      <section class="view" data-view="memories" aria-label="Memories view">
-        <article class="card memories-panel">
-          <div class="panel-top">
-            <h2>Memories</h2>
-            <p>Recent moments in your sky.</p>
-          </div>
-          <div class="memory-actions" role="group" aria-label="Backup controls">
-            <button id="exportDataBtn" class="glass-btn" type="button">Export memories</button>
-            <button id="importDataBtn" class="ghost-btn" type="button">Import memories</button>
-            <button id="connectSyncBtn" class="ghost-btn" type="button">Connect with Google</button>
-            <button id="connectSyncKeyBtn" class="ghost-btn" type="button">Use sync key</button>
-            <button id="signOutSyncBtn" class="ghost-btn hidden" type="button">Sign out</button>
-            <button id="syncNowBtn" class="glass-btn" type="button" disabled>Sync now</button>
-            <input id="importDataInput" type="file" accept="application/json" class="hidden" />
-          </div>
-          <p id="syncStatus" class="sync-status">Local-only mode. Connect to sync across devices.</p>
-          <div id="historyList" class="history-list"></div>
-        </article>
-      </section>
+      <footer class="data-panel" aria-labelledby="dataTitle">
+        <h2 id="dataTitle" class="data-title">Your pages</h2>
+        <p id="syncStatus" class="data-copy">Saved in this browser only.</p>
+        <div class="data-actions">
+          <button id="exportDataBtn" class="text-btn" type="button">Download a backup</button>
+          <button id="importDataBtn" class="text-btn" type="button">Restore from backup</button>
+          <input id="importDataInput" type="file" accept="application/json" class="hidden" />
+        </div>
+        <div class="data-actions">
+          <button id="connectSyncBtn" class="text-btn" type="button">Sync with Google</button>
+          <button id="connectSyncKeyBtn" class="text-btn" type="button">Use a sync key</button>
+          <button id="syncNowBtn" class="text-btn hidden" type="button">Sync now</button>
+          <button id="signOutSyncBtn" class="text-btn hidden" type="button">Sign out</button>
+        </div>
+      </footer>
     </main>
 
-    <nav class="bottom-nav" aria-label="Primary">
-      <button class="nav-btn active" data-go="atlas" type="button">Atlas</button>
-      <button class="fab" data-go="reflect" type="button" aria-label="Add reflection"></button>
-      <button class="nav-btn" data-go="memories" type="button">Memories</button>
-    </nav>
-
-    <div id="confirmOverlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-      <div class="confirm-modal">
-        <h3 id="confirmTitle">Delete memory?</h3>
-        <p id="confirmText">This reflection will be removed from your memories and sky atlas.</p>
-        <div class="confirm-actions">
-          <button id="cancelDeleteBtn" class="ghost-btn" type="button">Cancel</button>
-          <button id="confirmDeleteBtn" class="danger-btn" type="button">Delete</button>
-        </div>
+    <dialog id="confirmDialog" class="confirm" aria-labelledby="confirmTitle">
+      <h3 id="confirmTitle">Delete this page?</h3>
+      <p id="confirmText">It will be removed for good.</p>
+      <div class="confirm-actions">
+        <button id="cancelDeleteBtn" class="text-btn" type="button">Keep it</button>
+        <button id="confirmDeleteBtn" class="danger-btn" type="button">Delete page</button>
       </div>
-    </div>
+    </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

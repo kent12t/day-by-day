@@ -11,8 +11,8 @@ Follow it when planning, editing, testing, and validating changes.
 - Prompt content is in `public/prompts.v1.core.json`.
 
 ## 2) Source Map
-- `index.html`: app shell, views, controls, semantic structure.
-- `app.js`: state, prompt logic, atlas rendering, events, persistence.
+- `index.html`: single-page shell: today's page, archive, data/sync footer, delete dialog.
+- `app.js`: state, daily prompt choice, today's page, month archive, events, persistence, sync.
 - `styles.css`: theme tokens, layout, animations, responsive behavior.
 - `vite.config.js`: Vite build/dev configuration.
 - `public/prompts.v1.core.json`: prompt dataset.
@@ -47,14 +47,16 @@ Follow it when planning, editing, testing, and validating changes.
 
 ## 4) Manual Verification Checklist (Current Reality)
 When behavior changes, run `npm run dev` and verify:
-- Reflect flow: reveal prompt -> customize/use -> save entry.
-- Capture modes: offline, text, photo.
-- Atlas interactions: pan, zoom buttons, wheel zoom, recenter, latest star.
-- Memory interactions: expand card, delete confirmation, delete success.
+- Today's page: question shows, "Ask me something else" rotates it, save works.
+- Capture modes: empty save ("I wrote it on paper" -> offline), text, photo (downscaled).
+- Kept state: today's page shows the answer; Edit reopens and "Save changes" updates it.
+- Archive: month calendar circles kept days; tapping one scrolls to the entry; older months fold.
+- Delete: tap/hover an entry, Delete opens the confirm dialog, confirm removes it.
 - Persistence: reload page and confirm entries still render.
-- Empty state: no entries should show the guided atlas hint text.
-- Mobile checks: bottom nav, file input, touch drag/scroll behavior.
-- Reduced motion: app remains functional with animations disabled.
+- Empty state: archive shows the "Pages you keep will collect here" hint.
+- Mobile checks: 390px width, file input, no horizontal scroll.
+- Light/dark: both color schemes read well.
+- Reduced motion: the page-tear animation is skipped.
 
 ## 5) Cursor / Copilot Rules
 - Checked `.cursor/rules/`: not present.
@@ -68,13 +70,13 @@ When behavior changes, run `npm run dev` and verify:
 - In `app.js`, use double quotes to match existing style.
 - Use semicolons consistently.
 - Prefer early returns for guard conditions.
-- Keep utility functions pure where practical (`clamp`, `truncate`, hashing).
+- Keep utility functions pure where practical (`localDayKey`, `smartQuotes`, hashing).
 - Keep side effects explicit in UI and persistence functions.
 
 ### Imports and modules
 - Browser app code currently uses one module entrypoint (`app.js`).
 - Avoid unnecessary file splitting unless complexity clearly justifies it.
-- If splitting modules, separate by concern (state, atlas, prompts, storage).
+- If splitting modules, separate by concern (state, archive, prompts, storage).
 - Keep import ordering stable and avoid circular dependencies.
 
 ### Types and data shapes
@@ -84,10 +86,10 @@ When behavior changes, run `npm run dev` and verify:
 - If schema changes, version storage keys and migrate safely.
 
 ### Naming conventions
-- Constants: `UPPER_SNAKE_CASE` (`STORAGE_KEY`, `WORLD_WIDTH`).
-- State fields: `camelCase` (`selectedTopic`, `pendingDeleteId`).
-- Functions: `camelCase`, verb-first (`renderSkyAtlas`, `saveEntry`).
-- DOM refs: noun phrases (`historyList`, `zoomInBtn`).
+- Constants: `UPPER_SNAKE_CASE` (`STORAGE_KEY`, `PHOTO_MAX_EDGE`).
+- State fields: `camelCase` (`selectedPrompt`, `pendingDeleteId`).
+- Functions: `camelCase`, verb-first (`renderArchive`, `saveEntry`).
+- DOM refs: noun phrases (`archiveList`, `saveEntryBtn`).
 
 ### Formatting and structure
 - Keep existing indentation and spacing style.
@@ -96,8 +98,8 @@ When behavior changes, run `npm run dev` and verify:
 - Keep event binding centralized in `bindEvents()`.
 
 ### DOM/UI patterns
-- Use `document.createElement` / `createSvg` for dynamic nodes.
-- Use class toggling for state (`hidden`, `active`, `revealed`, `locked`).
+- Use `document.createElement` for dynamic nodes.
+- Use class toggling for state (`hidden`, `open`, `tearing`).
 - Preserve accessibility attributes (`aria-*`, `role`, `tabindex`) when editing UI.
 - Keep text content updates centralized and intentional.
 
@@ -117,8 +119,8 @@ When behavior changes, run `npm run dev` and verify:
 ## 7) Architecture Constraints to Respect
 - Privacy-first model: no accounts, backend, or remote sync.
 - Offline-friendly behavior should remain intact.
-- Core app identity is reflective and atmospheric; avoid sterile UI changes.
-- Atlas rendering should stay deterministic from saved entries.
+- Core app identity is a page-a-day calendar: one question, one page, quiet archive. Resist adding pickers, dashboards or decoration.
+- Ink blue (`--ink`) is reserved for the user's own writing and kept days; Sunday red (`--sunday`) for Sundays and destructive actions.
 
 ## 8) Feature Gaps Noted from README + Code
 Useful opportunities for future work:
@@ -139,7 +141,7 @@ Useful opportunities for future work:
 ## 10) Change Safety Rules
 - Do not remove or reset existing user-facing storage keys casually.
 - Do not introduce network calls that violate privacy-first design.
-- Do not break mobile layout or bottom navigation ergonomics.
+- Do not break the single-column mobile layout.
 - Do not weaken delete confirmation safeguards.
 
 ## 11) If You Add Tooling Later
@@ -160,7 +162,6 @@ Specialized subagents that can be invoked via `@mention` in OpenCode or automati
 | `auth-designer.md` | `auth-designer` | subagent | Plans free-tier auth (read-only until approved) |
 | `db-designer.md` | `db-designer` | subagent | D1 schema, migrations, Pages Functions API |
 | `privacy-guard.md` | `privacy-guard` | subagent | Privacy audit — read-only, produces PASS/WARN/FAIL report |
-| `atlas-renderer.md` | `atlas-renderer` | subagent | SVG Sky Atlas rendering and cartography logic |
 | `code-reviewer.md` | `code-reviewer` | subagent | Code quality + security review — read-only |
 
 ### When to invoke each subagent
@@ -169,7 +170,6 @@ Specialized subagents that can be invoked via `@mention` in OpenCode or automati
 - **`@auth-designer`** — before starting auth implementation; get a plan first.
 - **`@db-designer`** — designing D1 schema, writing SQL migrations, or building API endpoints.
 - **`@privacy-guard`** — after any change that touches storage, network calls, or user data flow.
-- **`@atlas-renderer`** — changes to atlas rendering, star placement, or pan/zoom behavior.
 - **`@code-reviewer`** — before merging significant changes.
 
 ---

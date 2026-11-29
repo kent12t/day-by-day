@@ -46,7 +46,7 @@ Load this skill before editing any file in the day-by-day repository.
 |------|-----------|---------|
 | Constants | `UPPER_SNAKE_CASE` | `STORAGE_KEY`, `WORLD_WIDTH` |
 | State fields | `camelCase` | `selectedTopic`, `pendingDeleteId` |
-| Functions | `camelCase`, verb-first | `renderSkyAtlas`, `saveEntry` |
+| Functions | `camelCase`, verb-first | `renderArchive`, `saveEntry` |
 | DOM references | noun phrases | `historyList`, `zoomInBtn` |
 | CSS variables | kebab-case with `--` prefix | `--color-star`, `--spacing-md` |
 
@@ -57,7 +57,7 @@ Load this skill before editing any file in the day-by-day repository.
 - Group related constants near the top of the file.
 - Keep event binding centralized inside `bindEvents()`.
 - Do not create new files unless the complexity clearly justifies a split.
-- If splitting: separate by concern — `state.js`, `atlas.js`, `prompts.js`, `storage.js`.
+- If splitting: separate by concern — `state.js`, `archive.js`, `prompts.js`, `storage.js`.
 - Avoid circular dependencies.
 
 ---
@@ -115,7 +115,7 @@ Current storage key: `STORAGE_KEY` (defined at top of `app.js`).
 1. **Privacy-first**: No journal content ever leaves the device without explicit user action.
 2. **Offline-capable**: The app must work fully without a network connection.
 3. **Free-tier only**: No paid services for development, CI/CD, hosting, or runtime.
-4. **Deterministic atlas**: Star positions must be reproducible from the same entry data.
+4. **Deterministic prompts**: The day's question must be reproducible from the local date and rotation count.
 5. **Delete safety**: Delete confirmation flow must not be weakened.
 6. **Mobile ergonomics**: Bottom navigation and touch interactions must remain functional.
 
@@ -135,9 +135,9 @@ After any code change: run `npm run build` and confirm zero errors before markin
 Manual verification checklist (run after behavior changes):
 - Reflect flow: reveal prompt → customize/use → save entry.
 - Capture modes: offline, text, photo.
-- Atlas: pan, zoom, recenter, latest star.
-- Memories: expand card, delete confirmation, delete success.
+- Archive: month calendar circles kept days, tap scrolls to entry, older months fold.
+- Delete: reveal on entry tap/hover, confirm dialog, delete success.
 - Persistence: reload page, entries still render.
-- Empty state: guided atlas hint text visible.
+- Empty state: archive hint text visible.
 - Mobile: bottom nav, file input, touch behavior.
 - Reduced motion: app functional with animations disabled.

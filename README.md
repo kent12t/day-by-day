@@ -1,24 +1,24 @@
 # Day by Day
 
-A moonlit journaling atlas built for quiet reflection. Each entry you make becomes a star in a procedural sky, creating a visual "memory palace" of your thoughts and growth.
+A page-a-day reflection journal. Each morning (or night) there is one question on today's page. Answer it in a few lines, attach a photo of your notebook, or simply mark that you wrote it on paper. Kept pages collect into a quiet archive, one month at a time.
 
 Live site: [journal.pixelsmith.io](https://journal.pixelsmith.io)
 
 ## Philosophy
 
-Most digital tools prioritize speed and capture. **Day by Day** is built for the opposite: the slow process of sitting with a question. 
+Most digital tools prioritize speed and capture. **Day by Day** is built for the opposite: the slow process of sitting with one question.
 
-### Why this exists
-- **Visual Memory**: Instead of a linear list of dates, your reflections form a constellation. Proximity in the atlas is determined by topic and time, allowing you to see the "shape" of your life.
-- **Privacy as a Default**: Your reflections are yours. Local-only journaling works by default, and optional cloud sync is explicit opt-in.
-- **Curated Friction**: The app uses a "flip card" mechanic for prompts to encourage a moment of pause before you begin writing.
+- **One question a day**: No topic pickers or settings. The day's question is chosen for you, and you can ask for a different one if it doesn't land.
+- **Paper counts**: Many people journal by hand. Saving an empty page records that you showed up.
+- **The archive is a calendar**: Kept days are circled in ink on a small month calendar, with your pages listed beneath.
+- **Privacy as a default**: Local-only journaling works by default, and optional cloud sync is explicit opt-in.
 
 ## Technology & Design Decisions
 
-- **Local-First Architecture**: Data is persisted via `localStorage` for full offline use. Optional Cloudflare-backed sync can be connected manually when you want cross-device access.
-- **Procedural Cartography**: The Sky Atlas is generated using vanilla SVG and mathematical seeding. Links between stars are formed based on shared topics and temporal sequence.
-- **Minimalist Stack**: Built with vanilla JavaScript, CSS, and HTML5. Vite handles the build pipeline, keeping the footprint light and the performance high.
-- **Deterministic Prompts**: A curated library of prompts is selected based on a hash of the current date and your journaling history to ensure variety without repetition.
+- **Local-first**: Entries are persisted in `localStorage` for full offline use. Photos are downscaled before saving so they fit the browser's storage quota.
+- **Minimal stack**: Vanilla JavaScript, CSS, and HTML. Vite handles the build.
+- **Deterministic prompts**: The day's question comes from a hash of the local date, skipping prompts you've answered recently. New writers get gentler questions for their first week.
+- **Light and dark**: The page follows the system color scheme.
 
 ## Local Development
 
@@ -67,8 +67,8 @@ By default, all journal entries and photos are stored in your browser's local st
 If you explicitly connect sync, entries are stored in Cloudflare D1 and photos are stored in Cloudflare R2 under your private sync vault. Sync never runs automatically until you tap **Sync now**.
 
 ### Backup and Restore
-- Open **Memories** to export your current entries as a JSON backup file.
-- Use **Import memories** to restore or merge entries from a prior backup.
+- Use **Download a backup** at the bottom of the page to export your entries as a JSON file.
+- Use **Restore from backup** to merge entries from a prior backup.
 - Imports are validated and merged by entry ID to avoid accidental duplication.
 
 ---
