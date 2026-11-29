@@ -1,216 +1,112 @@
-# 🌙 Day by Day - Agent Guide
+# Day by Day - Agent Guide
 This file gives coding agents a practical operating guide for this repository.
 Follow it when planning, editing, testing, and validating changes.
 
 ## 1) Project Snapshot
-- Stack: vanilla JavaScript, HTML, CSS, Vite.
-- Runtime target: modern browsers (desktop + mobile).
-- Persistence: browser `localStorage` only.
-- Deployment target: Cloudflare Pages (`wrangler.toml`, `dist/`).
-- Main app logic lives in `app.js`.
-- Prompt content is in `public/prompts.v1.core.json`.
+- A page-a-day reflection journal: one question a day, answered on today's page, kept pages archived by month.
+- Audience: people building a small daily reflection habit, often writing on paper, mostly on one phone, who care about privacy.
+- Stack: vanilla JavaScript (ES modules), HTML, CSS, Vite, `vite-plugin-pwa`.
+- Persistence: `localStorage` for entries, IndexedDB for photos. No backend, no accounts, no sync.
+- Deployment: static site on Cloudflare Pages (`wrangler.toml` sets `dist/` only).
 
 ## 2) Source Map
-- `index.html`: single-page shell: today's page, archive, data/sync footer, delete dialog.
-- `app.js`: state, daily prompt choice, today's page, month archive, events, persistence, sync.
-- `styles.css`: theme tokens, layout, animations, responsive behavior.
-- `vite.config.js`: Vite build/dev configuration.
-- `public/prompts.v1.core.json`: prompt dataset.
-- `wrangler.toml`: Cloudflare Pages output settings.
-- `README.md`: philosophy, architecture intent, local dev notes.
+- `index.html`: single-page shell: today's page, archive, backup footer, delete dialog.
+- `app.js`: UI and side effects: today's page, archive rendering, events, backup/restore, photo handling, persistence.
+- `lib/days.js`: pure calendar helpers (day keys, streaks, month grouping, month grid cells).
+- `lib/entries.js`: entry shape, validation (`normalizeEntry`), backup merging (`mergeEntries`), `hashString`.
+- `lib/prompts.js`: daily prompt choice (`pickDailyPrompt`) and `smartQuotes`.
+- `lib/photo-store.js`: IndexedDB photo storage, image compression, inline-photo migration.
+- `styles.css`: theme tokens, layout, the page-tear animation. `fonts.css`: self-hosted variable fonts.
+- `public/prompts.v1.core.json`: prompt dataset. `public/*.png`, `day-icon.svg`: app icons.
+- `scripts/check-prompts.mjs`: prompt dataset validator.
+- `tests/unit/`: Vitest. `tests/e2e/`: Playwright smoke test.
+- `vite.config.js`: dev server (port 3000) and PWA manifest/service worker.
 
-## 3) Build / Dev / Lint / Test Commands
-### Install
-- `npm install`
+## 3) Commands
+- Install: `npm install`
+- Dev server: `npm run dev` (port 3000)
+- Build / preview: `npm run build`, `npm run preview`
+- Lint: `npm run lint`, `npm run lint:fix`
+- Prompt dataset check: `npm run check:prompts`
+- Unit tests: `npm test`, `npm run test:watch`
+- Single test file: `npm test -- tests/unit/days.test.js`
+- Tests by name: `npm test -- -t "countStreak"`
+- E2E smoke test: `npm run test:e2e` (builds, serves on 4193; set `PW_CHROMIUM_PATH` to reuse an installed Chromium)
+- CI (`.github/workflows/ci.yml`) runs lint, prompt check, unit tests, build and e2e.
 
-### Local development
-- `npm run dev`
-- Vite dev server is configured for port `3000`.
-
-### Production build and preview
-- `npm run build`
-- `npm run preview`
-
-### Linting / formatting status
-- No ESLint, Prettier, or stylelint config exists today.
-- Before introducing tooling, keep changes minimal and consistent with current style.
-
-### Testing status
-- No automated test runner is configured yet.
-- There are no `*.test.*` or `*.spec.*` files in this repo.
-
-### Running a single test (important)
-- Not available yet because no test framework is installed.
-- If tests are added later (recommended: Vitest), use patterns like:
-- `npm run test -- app.test.js`
-- `npm run test -- -t "saveEntry"`
-
-## 4) Manual Verification Checklist (Current Reality)
+## 4) Manual Verification Checklist
 When behavior changes, run `npm run dev` and verify:
 - Today's page: question shows, "Ask me something else" rotates it, save works.
-- Capture modes: empty save ("I wrote it on paper" -> offline), text, photo (downscaled).
-- Kept state: today's page shows the answer; Edit reopens and "Save changes" updates it.
+- Capture: empty save ("I wrote it on paper" -> offline), text, photo (compressed, stored in IndexedDB).
+- Kept state: today's page shows the answer; Edit reopens and "Save changes" updates it (including removing a photo).
 - Archive: month calendar circles kept days; tapping one scrolls to the entry; older months fold.
-- Delete: tap/hover an entry, Delete opens the confirm dialog, confirm removes it.
-- Persistence: reload page and confirm entries still render.
-- Empty state: archive shows the "Pages you keep will collect here" hint.
-- Mobile checks: 390px width, file input, no horizontal scroll.
-- Light/dark: both color schemes read well.
-- Reduced motion: the page-tear animation is skipped.
+- Delete: tap/hover an entry, Delete opens the confirm dialog, confirm removes the entry and its photo.
+- Backup: download includes photos inline; restore merges and moves photos into IndexedDB.
+- Persistence: reload and confirm entries and photos still render.
+- Offline: after one visit, reload with the network off (`npm run preview` build).
+- Mobile (390px), light and dark color schemes, reduced motion (page-tear animation skipped).
 
-## 5) Cursor / Copilot Rules
-- Checked `.cursor/rules/`: not present.
-- Checked `.cursorrules`: not present.
-- Checked `.github/copilot-instructions.md`: not present.
-- Therefore, no additional editor-specific AI rules are currently enforced.
-
-## 6) Code Style Guidelines (Repository-Specific)
+## 5) Code Style
 ### JavaScript
-- Use `const` by default; use `let` only when reassignment is needed.
-- In `app.js`, use double quotes to match existing style.
-- Use semicolons consistently.
-- Prefer early returns for guard conditions.
-- Keep utility functions pure where practical (`localDayKey`, `smartQuotes`, hashing).
-- Keep side effects explicit in UI and persistence functions.
-
-### Imports and modules
-- Browser app code currently uses one module entrypoint (`app.js`).
-- Avoid unnecessary file splitting unless complexity clearly justifies it.
-- If splitting modules, separate by concern (state, archive, prompts, storage).
-- Keep import ordering stable and avoid circular dependencies.
-
-### Types and data shapes
-- JavaScript only (no TypeScript in current repo).
-- Keep entry objects backward compatible with persisted `localStorage` data.
-- Use explicit field names and stable keys (`id`, `date`, `topic`, `mode`, etc.).
-- If schema changes, version storage keys and migrate safely.
-
-### Naming conventions
-- Constants: `UPPER_SNAKE_CASE` (`STORAGE_KEY`, `PHOTO_MAX_EDGE`).
-- State fields: `camelCase` (`selectedPrompt`, `pendingDeleteId`).
-- Functions: `camelCase`, verb-first (`renderArchive`, `saveEntry`).
-- DOM refs: noun phrases (`archiveList`, `saveEntryBtn`).
-
-### Formatting and structure
-- Keep existing indentation and spacing style.
-- Prefer short readable functions; extract helpers when blocks get dense.
-- Group related constants near the top of `app.js`.
+- `const` by default; `let` only when reassignment is needed.
+- Double quotes, semicolons, early returns for guards.
+- Pure logic goes in `lib/` with unit tests; DOM and storage side effects stay in `app.js`.
 - Keep event binding centralized in `bindEvents()`.
 
-### DOM/UI patterns
-- Use `document.createElement` for dynamic nodes.
-- Use class toggling for state (`hidden`, `open`, `tearing`).
-- Preserve accessibility attributes (`aria-*`, `role`, `tabindex`) when editing UI.
-- Keep text content updates centralized and intentional.
+### Data shapes
+- Entry fields: `id`, `date`, `topic`, `topicPicker`, `depth`, `promptId`, `promptText`, `followUp`, `mode` (`offline|text|photo`), `text`, `photoDataUrl`, `updatedAt`.
+- `photoDataUrl` is `""` when the photo is in IndexedDB (keyed by entry id) and an inline data URL only as a fallback or inside backup files.
+- Keep entries backward compatible with persisted data and old backups. If the shape changes incompatibly, version the storage key and migrate.
 
-### Error handling
-- Wrap external/resource operations with `try/catch`.
-- Follow fail-soft behavior: log clearly, provide usable fallback.
-- Prompt fetch should fallback to an empty prompt array.
-- `localStorage` parse failures should return safe defaults.
-- Validation failures should surface through toast messaging, not thrown exceptions.
+### Naming
+- Constants `UPPER_SNAKE_CASE` (`STORAGE_KEY`), state fields `camelCase` (`selectedPrompt`), functions verb-first (`renderArchive`), DOM refs as nouns (`archiveList`).
 
-### CSS conventions
-- Keep theme tokens in `:root` CSS variables.
-- Prefer existing tokens over hardcoded colors.
-- Keep responsive behavior; avoid desktop-only assumptions.
-- Respect `prefers-reduced-motion` behavior.
+### DOM/UI
+- Build nodes with `document.createElement`; never put user text in `innerHTML`.
+- Toggle state with classes (`hidden`, `open`, `tearing`).
+- Preserve `aria-*`, `role` and labels when editing UI.
 
-## 7) Architecture Constraints to Respect
-- Privacy-first model: no accounts, backend, or remote sync.
-- Offline-friendly behavior should remain intact.
-- Core app identity is a page-a-day calendar: one question, one page, quiet archive. Resist adding pickers, dashboards or decoration.
+### Errors
+- Wrap storage, IndexedDB and fetch calls in `try/catch`; log and fall back (empty prompt list, inline photo, safe defaults).
+- Tell the user through toasts, not thrown errors.
+
+### CSS
+- Theme tokens live in `:root` with a `prefers-color-scheme: dark` override; use tokens, not raw colors.
 - Ink blue (`--ink`) is reserved for the user's own writing and kept days; Sunday red (`--sunday`) for Sundays and destructive actions.
+- Respect `prefers-reduced-motion`.
 
-## 8) Feature Gaps Noted from README + Code
-Useful opportunities for future work:
-- Data export (README calls this "feature coming soon").
-- Data import/restore flow for backups or device migration.
-- Automated test suite (unit + UI interaction smoke tests).
-- Lint/format toolchain for consistency at scale.
-- Optional encrypted backup strategy while preserving privacy defaults.
-- Prompt content governance (schema validation + check scripts).
+## 6) Architecture Constraints
+- Privacy by construction: no accounts, backend, analytics or third-party requests. The e2e test asserts no external requests.
+- The app must keep working fully offline once loaded.
+- Core identity is a page-a-day calendar: one question, one page, quiet archive. Resist pickers, dashboards and decoration.
+- Do not remove or reset existing storage keys (`dayByDay.entries.v1`, `dayByDay.promptRotation.v1`). Old `dayByDay.sync.*` keys from the retired sync feature are left untouched.
+- Do not weaken the delete confirmation.
+- If cross-device sync is ever added, it should be end-to-end encrypted (server stores ciphertext only) and opt-in.
 
-## 9) Suggested Agent Workflow
-- Read `README.md` and relevant files before editing.
-- Make focused changes; avoid broad refactors unless requested.
-- Run `npm run build` after meaningful code edits.
-- If behavior changed, complete manual checks from section 4.
+## 7) Possible Next Steps
+- Optional daily reminder (local notification) without a server.
+- End-to-end encrypted backup to a user-chosen location.
+- Prompt content review: tone of `bold` prompts, typos in the dataset.
+
+## 8) Editor Rules
+- No `.cursor/rules/`, `.cursorrules` or `.github/copilot-instructions.md` in this repo.
+
+## 9) Agent Workflow
+- Read `README.md` and the relevant files before editing; keep changes focused.
+- Run `npm run lint`, `npm test` and `npm run build` after code changes; `npm run test:e2e` for UI changes.
 - In final notes, report commands run and user-visible impact.
+- Keep this file updated when commands, architecture or standards change.
 
-## 10) Change Safety Rules
-- Do not remove or reset existing user-facing storage keys casually.
-- Do not introduce network calls that violate privacy-first design.
-- Do not break the single-column mobile layout.
-- Do not weaken delete confirmation safeguards.
+## 10) OpenCode Subagents and Skills (`.opencode/`)
 
-## 11) If You Add Tooling Later
-When adding lint/tests, keep scripts explicit in `package.json`:
-- `lint`, `lint:fix`
-- `test`, `test:watch`, `test:coverage`
-- Single-test by file and by test name should be documented in `README.md` and this file.
+| Path | Purpose |
+|---|---|
+| `agents/cf-pages-deploy.md` | Static Cloudflare Pages hosting and `wrangler.toml` |
+| `agents/privacy-guard.md` | Read-only privacy audit (PASS/WARN/FAIL) |
+| `agents/code-reviewer.md` | Read-only code quality and security review |
+| `skills/day-by-day-conventions/` | Code style, entry schema, verification checklist |
+| `skills/git-release/` | Versioning, release notes, deploy verification |
 
-Keep this AGENTS.md updated whenever commands, architecture, or standards change.
-
-## 12) OpenCode Subagents (`.opencode/agents/`)
-
-Specialized subagents that can be invoked via `@mention` in OpenCode or automatically by the Build agent.
-
-| Agent file | Name | Mode | Purpose |
-|---|---|---|---|
-| `cf-pages-deploy.md` | `cf-pages-deploy` | subagent | Cloudflare Pages config, wrangler, D1/KV/R2 bindings |
-| `auth-designer.md` | `auth-designer` | subagent | Plans free-tier auth (read-only until approved) |
-| `db-designer.md` | `db-designer` | subagent | D1 schema, migrations, Pages Functions API |
-| `privacy-guard.md` | `privacy-guard` | subagent | Privacy audit — read-only, produces PASS/WARN/FAIL report |
-| `code-reviewer.md` | `code-reviewer` | subagent | Code quality + security review — read-only |
-
-### When to invoke each subagent
-
-- **`@cf-pages-deploy`** — any changes to `wrangler.toml`, Pages Functions, or CF service bindings.
-- **`@auth-designer`** — before starting auth implementation; get a plan first.
-- **`@db-designer`** — designing D1 schema, writing SQL migrations, or building API endpoints.
-- **`@privacy-guard`** — after any change that touches storage, network calls, or user data flow.
-- **`@code-reviewer`** — before merging significant changes.
-
----
-
-## 13) OpenCode Skills (`.opencode/skills/`)
-
-Reusable instruction sets loaded on-demand by agents via the `skill` tool.
-
-| Skill directory | Name | Description |
-|---|---|---|
-| `cf-free-stack/` | `cf-free-stack` | Cloudflare free-tier limits, config snippets, wrangler patterns |
-| `day-by-day-conventions/` | `day-by-day-conventions` | Code style, naming, entry schema, build/verify checklist |
-| `storage-migration/` | `storage-migration` | localStorage → D1 migration patterns, merge logic, photo R2 strategy |
-| `git-release/` | `git-release` | Versioning, release notes, tagging, Cloudflare Pages deploy verification |
-
-### Skill loading guidance
-
-- Agents that touch CF config should load `cf-free-stack` first.
-- Any agent editing `app.js`, `styles.css`, or `index.html` should load `day-by-day-conventions` first.
-- `storage-migration` is loaded by `db-designer` and `cf-pages-deploy` when designing sync.
-- `git-release` is loaded when preparing a tagged release.
-
----
-
-## 14) Planned Architecture (Future State)
-
-When auth and online DB are implemented, the stack will be:
-
-```
-Browser (localStorage cache)
-    ↕  sync on login / explicit action
-Cloudflare Pages Functions (functions/api/)
-    ↕
-Cloudflare D1 (entries table, users table)   ← free: 5 GB, 5M reads/day
-Cloudflare KV (session tokens)               ← free: 100k reads/day
-Cloudflare R2 (photo blobs)                  ← free: 10 GB, 1M writes/month
-```
-
-Auth options under evaluation (all free, no paid services):
-- GitHub OAuth + D1 sessions (recommended for developer users)
-- Google OAuth + D1 sessions (widest coverage)
-- Magic links via Mailchannels (free via CF Workers, no API key needed)
-
-**All services must remain on Cloudflare free tier. No paid services.**
+- Invoke `@privacy-guard` after any change touching storage, network or user data.
+- Invoke `@code-reviewer` before merging significant changes.
+- Load `day-by-day-conventions` before editing `app.js`, `lib/`, `styles.css` or `index.html`.

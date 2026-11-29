@@ -1,6 +1,6 @@
 ---
 name: day-by-day-conventions
-description: Code style, architecture rules, and entry data shape for the day-by-day journaling app — vanilla JS, Vite, Cloudflare Pages
+description: Code style, architecture rules, and entry data shape for the day-by-day journaling app — vanilla JS, Vite, static PWA on Cloudflare Pages
 license: MIT
 compatibility: opencode
 metadata:
@@ -22,9 +22,10 @@ Load this skill before editing any file in the day-by-day repository.
 | Frontend | Vanilla JavaScript (ES modules), HTML5, CSS3 |
 | Build tool | Vite (port 3000 in dev) |
 | Hosting | Cloudflare Pages |
-| Storage (current) | Browser `localStorage` |
-| Storage (planned) | Cloudflare D1 + KV + R2 (free tier) |
-| Auth (planned) | OAuth (GitHub/Google) + D1 sessions |
+| Storage | `localStorage` (entries) + IndexedDB (photos) |
+| Offline | `vite-plugin-pwa` service worker, self-hosted fonts |
+| Backend | None. No accounts, no sync |
+| Tests | Vitest (`tests/unit`), Playwright (`tests/e2e`), ESLint |
 
 ---
 
@@ -57,7 +58,7 @@ Load this skill before editing any file in the day-by-day repository.
 - Group related constants near the top of the file.
 - Keep event binding centralized inside `bindEvents()`.
 - Do not create new files unless the complexity clearly justifies a split.
-- If splitting: separate by concern — `state.js`, `archive.js`, `prompts.js`, `storage.js`.
+- Pure logic lives in `lib/` (`days.js`, `entries.js`, `prompts.js`, `photo-store.js`) with unit tests; DOM and side effects stay in `app.js`.
 - Avoid circular dependencies.
 
 ---
@@ -66,26 +67,31 @@ Load this skill before editing any file in the day-by-day repository.
 
 ```js
 {
-  id: "string",           // unique, e.g. crypto.randomUUID() or timestamp hash
-  date: "ISO 8601",       // e.g. "2026-03-17T14:22:00.000Z"
-  topic: "string",        // slug-style, e.g. "gratitude", "creativity"
-  mode: "text|photo|offline",
-  text: "string|null",    // journal text content
-  photoDataUrl: "string|null", // base64 data URL (to be migrated to R2 URL)
-  prompt: "string"        // the prompt text shown to the user
+  id: "string",
+  date: "ISO 8601",
+  topic: "string",        // from the prompt, e.g. "gratitude"
+  topicPicker: "string",  // legacy; equals topic for new entries
+  depth: "gentle|deeper|bold|ethereal",
+  promptId: "string",
+  promptText: "string",
+  followUp: "string",
+  mode: "offline|text|photo",
+  text: "string",
+  photoDataUrl: "string", // "" when the photo is in IndexedDB; inline data URL only as fallback or in backups
+  updatedAt: "ISO 8601"
 }
 ```
 
 **Backward compatibility rule**: Never remove or rename these fields. Add new fields additively. Version the `localStorage` key if shape changes incompatibly.
 
-Current storage key: `STORAGE_KEY` (defined at top of `app.js`).
+Storage keys: `dayByDay.entries.v1`, `dayByDay.promptRotation.v1`; photos in IndexedDB database `dayByDay.photos`.
 
 ---
 
 ### DOM / UI patterns
 
-- Dynamic elements: `document.createElement()` and `createSvg()` helper.
-- State toggling: add/remove CSS classes (`hidden`, `active`, `revealed`, `locked`).
+- Dynamic elements: `document.createElement()`.
+- State toggling: add/remove CSS classes (`hidden`, `open`, `tearing`).
 - Text updates: direct `.textContent` assignment; never use `.innerHTML` with user data.
 - Preserve all `aria-*`, `role`, `tabindex` attributes when editing UI components.
 
@@ -117,7 +123,8 @@ Current storage key: `STORAGE_KEY` (defined at top of `app.js`).
 3. **Free-tier only**: No paid services for development, CI/CD, hosting, or runtime.
 4. **Deterministic prompts**: The day's question must be reproducible from the local date and rotation count.
 5. **Delete safety**: Delete confirmation flow must not be weakened.
-6. **Mobile ergonomics**: Bottom navigation and touch interactions must remain functional.
+6. **Mobile first**: The single-column layout and touch interactions must work at 390px.
+7. **No backend**: No accounts, servers or third-party requests.
 
 ---
 
@@ -128,16 +135,20 @@ npm install          # install deps
 npm run dev          # dev server on port 3000
 npm run build        # production build → dist/
 npm run preview      # preview production build
+npm run lint         # ESLint
+npm test             # Vitest unit tests
+npm run test:e2e     # Playwright smoke test
 ```
 
-After any code change: run `npm run build` and confirm zero errors before marking work done.
+After any code change: run `npm run lint`, `npm test` and `npm run build` and confirm zero errors before marking work done.
 
 Manual verification checklist (run after behavior changes):
-- Reflect flow: reveal prompt → customize/use → save entry.
-- Capture modes: offline, text, photo.
+- Today's page: question, "Ask me something else", save, Edit.
+- Capture modes: offline (empty save), text, photo.
 - Archive: month calendar circles kept days, tap scrolls to entry, older months fold.
 - Delete: reveal on entry tap/hover, confirm dialog, delete success.
 - Persistence: reload page, entries still render.
 - Empty state: archive hint text visible.
-- Mobile: bottom nav, file input, touch behavior.
+- Mobile: 390px width, file input, touch behavior.
+- Offline: reload with network off after first visit.
 - Reduced motion: app functional with animations disabled.

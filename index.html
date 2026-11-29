@@ -5,13 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Day by Day</title>
+    <meta name="description" content="One question a day, on a page of its own. A private journal that works offline." />
+    <meta name="theme-color" content="#d3d8cd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171a1d" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/day-icon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./fonts.css" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -69,17 +68,14 @@
 
       <footer class="data-panel" aria-labelledby="dataTitle">
         <h2 id="dataTitle" class="data-title">Your pages</h2>
-        <p id="syncStatus" class="data-copy">Saved in this browser only.</p>
+        <p class="data-copy">
+          Everything stays in this browser. There are no accounts and nothing is sent anywhere. Download a backup now
+          and then, or to move to a new phone.
+        </p>
         <div class="data-actions">
           <button id="exportDataBtn" class="text-btn" type="button">Download a backup</button>
           <button id="importDataBtn" class="text-btn" type="button">Restore from backup</button>
           <input id="importDataInput" type="file" accept="application/json" class="hidden" />
-        </div>
-        <div class="data-actions">
-          <button id="connectSyncBtn" class="text-btn" type="button">Sync with Google</button>
-          <button id="connectSyncKeyBtn" class="text-btn" type="button">Use a sync key</button>
-          <button id="syncNowBtn" class="text-btn hidden" type="button">Sync now</button>
-          <button id="signOutSyncBtn" class="text-btn hidden" type="button">Sign out</button>
         </div>
       </footer>
     </main>

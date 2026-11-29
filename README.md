@@ -1,75 +1,66 @@
 # Day by Day
 
-A page-a-day reflection journal. Each morning (or night) there is one question on today's page. Answer it in a few lines, attach a photo of your notebook, or simply mark that you wrote it on paper. Kept pages collect into a quiet archive, one month at a time.
+A page-a-day reflection journal. Each day there is one question on today's page. Answer it in a few lines, attach a photo of your notebook, or simply mark that you wrote it on paper. Kept pages collect into a quiet archive, one month at a time.
 
 Live site: [journal.pixelsmith.io](https://journal.pixelsmith.io)
+
+## Who it's for
+
+People who want a small daily habit of reflection, often journal by hand, mostly use one phone, and care that what they write stays private. Nobody should need an account to try it.
 
 ## Philosophy
 
 Most digital tools prioritize speed and capture. **Day by Day** is built for the opposite: the slow process of sitting with one question.
 
 - **One question a day**: No topic pickers or settings. The day's question is chosen for you, and you can ask for a different one if it doesn't land.
-- **Paper counts**: Many people journal by hand. Saving an empty page records that you showed up.
+- **Paper counts**: Saving an empty page records that you showed up and wrote somewhere else.
 - **The archive is a calendar**: Kept days are circled in ink on a small month calendar, with your pages listed beneath.
-- **Privacy as a default**: Local-only journaling works by default, and optional cloud sync is explicit opt-in.
+- **Private by construction**: No accounts, no server, no analytics. The app makes no network requests beyond loading itself.
 
-## Technology & Design Decisions
+## How it works
 
-- **Local-first**: Entries are persisted in `localStorage` for full offline use. Photos are downscaled before saving so they fit the browser's storage quota.
-- **Minimal stack**: Vanilla JavaScript, CSS, and HTML. Vite handles the build.
-- **Deterministic prompts**: The day's question comes from a hash of the local date, skipping prompts you've answered recently. New writers get gentler questions for their first week.
-- **Light and dark**: The page follows the system color scheme.
+- **Vanilla JavaScript, HTML and CSS**, built with Vite. No framework.
+- **Local-first**: Entries live in `localStorage`; photos are downscaled and stored in IndexedDB.
+- **Offline and installable**: A service worker precaches the whole app, including the prompt library and self-hosted fonts. Install it from the browser ("Add to Home Screen") and it works with no connection.
+- **Deterministic prompts**: The day's question comes from a hash of the local date, skipping prompts you answered recently. New writers get gentler questions for their first week.
+- **Static hosting** on Cloudflare Pages (`wrangler.toml` only sets the build output).
 
-## Local Development
+| Path | What it holds |
+|---|---|
+| `index.html`, `styles.css`, `fonts.css` | The single page and its styles |
+| `app.js` | UI: today's page, archive, backup, photo handling |
+| `lib/` | Pure logic (`days`, `entries`, `prompts`) and the IndexedDB photo store |
+| `public/prompts.v1.core.json` | The prompt library (validated by `npm run check:prompts`) |
+| `tests/unit`, `tests/e2e` | Vitest unit tests and a Playwright smoke test |
 
-If you wish to run the project locally or explore the code:
+## Local development
 
-1. **Clone the repository**
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-3. **Start the development server**:
-   ```bash
-   npm run dev
-   ```
-4. Open the local address provided by Vite (usually `http://localhost:5173`).
-
-### Deployment
-This project is configured for Cloudflare Pages (see `wrangler.toml`). To build and preview:
 ```bash
-npm run build
-npm run preview
+npm install
+npm run dev            # http://localhost:3000
+npm run build && npm run preview
 ```
 
-### Optional Google auth for sync
+### Checks
 
-Sync can be connected with Google OAuth using Cloudflare Pages Functions and KV sessions.
+```bash
+npm run lint           # ESLint
+npm run check:prompts  # validate the prompt dataset
+npm test               # Vitest unit tests
+npm test -- tests/unit/days.test.js   # one file
+npm test -- -t "countStreak"          # tests matching a name
+npm run test:e2e       # Playwright smoke test against the production build
+```
 
-Required secrets (set in Cloudflare Pages project settings or `.dev.vars` for local):
+The e2e test uses Playwright's bundled Chromium; set `PW_CHROMIUM_PATH` to use a browser that's already installed. CI (`.github/workflows/ci.yml`) runs all of the above on every push.
 
-- `GOOGLE_CLIENT_ID`
-- `GOOGLE_CLIENT_SECRET`
-- `OAUTH_STATE_SECRET`
+## Privacy and backups
 
-Required vars are already scaffolded in `wrangler.toml` (callback path, cookie settings, and OAuth state TTL).
+Everything stays in your browser. Clearing site data removes your pages, so download a backup now and then.
 
-Google OAuth redirect URI:
-
-- Production: `https://journal.pixelsmith.io/api/auth/google/callback`
-- Local Pages dev: `http://localhost:8788/api/auth/google/callback`
-
-Legacy sync-key connection remains available for recovery and migration.
-
-## Privacy Note
-By default, all journal entries and photos are stored in your browser's local storage as stringified JSON and data URLs. Clearing your browser data will remove your entries unless you exported a backup.
-
-If you explicitly connect sync, entries are stored in Cloudflare D1 and photos are stored in Cloudflare R2 under your private sync vault. Sync never runs automatically until you tap **Sync now**.
-
-### Backup and Restore
-- Use **Download a backup** at the bottom of the page to export your entries as a JSON file.
-- Use **Restore from backup** to merge entries from a prior backup.
-- Imports are validated and merged by entry ID to avoid accidental duplication.
+- **Download a backup** (bottom of the page) saves a JSON file with every entry, photos included.
+- **Restore from backup** merges a backup into this browser. Entries are matched by ID; when the same entry exists in both, the more recently edited copy wins.
+- To move to a new phone, download a backup on the old one and restore it on the new one.
 
 ---
 
